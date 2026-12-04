@@ -10,7 +10,9 @@ export type RefractGLColor = string | [number, number, number] | [number, number
 /** Built-in material presets, see `RefractGL.PRESETS`. */
 export type RefractGLPresetName =
   | 'ios' | 'iosClear' | 'iosTinted' | 'frosted' | 'visionos'
-  | 'smoked' | 'ice' | 'crystal' | 'lens' | 'bubble';
+  | 'smoked' | 'ice' | 'crystal' | 'lens' | 'bubble'
+  | 'acrylic' | 'mica' | 'fluted' | 'water' | 'etched'
+  | 'dichroic' | 'blocks' | 'chrome' | 'obsidian' | 'rose';
 
 /** Every visual option. All are optional in `setOptions`; missing keys keep their value. */
 export interface RefractGLOptions {
@@ -97,6 +99,34 @@ export interface RefractGLOptions {
   edgeGlow?: number;
   /** Darkening near the edge, 0–1. Default 0.07. */
   innerShadow?: number;
+  /**
+   * Distortion options. Any of them set (the presets that use one do) switches the pane to the full
+   * pane shader, compiled on first use; without them the lighter plain shader is drawn.
+   */
+  /** R and B channels drift apart toward the edges of the pane, in CSS px at the far edge, 0–20. Default 0. */
+  aberration?: number;
+  /** The centre of the pane swells like a lens: magnification grows toward the edge, 0–1. Default 0. */
+  dome?: number;
+  /** The bevel is averaged over a few pixels: a softer, sandblasted rim, 0–1. Default 0. */
+  soften?: number;
+  /** Light line on the side of the bevel that faces the light, shadow on the far side, 0–1. Default 0. */
+  relief?: number;
+  /** Fine unevenness of the glass: the backdrop breaks up as behind textured glass, 0–1. Default 0. */
+  grain?: number;
+  /** Size of one grain cell, 1–64 CSS px. Default 4. */
+  grainScale?: number;
+  /** Waves across the pane (refraction and light), 0–1. Default 0. */
+  ripple?: number;
+  /** Distance between two wave crests, 2–200 CSS px. Default 16. */
+  rippleScale?: number;
+  /** Direction of the waves: 0° gives vertical ribs (fluted glass), 90° horizontal ones, 0–180. Default 90. */
+  rippleAngle?: number;
+  /** The backdrop breaks into squares of this size in CSS px, 0 = off, up to 64. Default 0. */
+  pixelate?: number;
+  /** The rim takes a rainbow sheen where the surface turns, 0–1. Default 0. */
+  iridescence?: number;
+  /** Darkening toward the edges of the pane, 0–1. Default 0. */
+  vignette?: number;
 }
 
 /** Options with every key present (what `getOptions()` / `toJSON()` return). */

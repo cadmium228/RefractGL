@@ -29,6 +29,7 @@
     "refractgl.js",
     "refractgl.mjs",
     "refractgl.d.ts",
+    "docs",
     "README.md",
     "LICENSE"
   ],

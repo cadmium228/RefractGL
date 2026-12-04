@@ -1,8 +1,17 @@
 # RefractGL
 
-<img width="359" height="535" src="https://raw.githubusercontent.com/cadmium228/RefractGL/refs/heads/main/screenshot.png" />
+Shader-based liquid glass for ordinary DOM elements: a bevel that refracts the backdrop, per-channel dispersion, blur that fades from the rim to the centre, specular highlights, Fresnel reflection and a rim light. Every pane on the page is drawn by one WebGL2 context in a single draw call, over any image, video or canvas. WebGPU is available as an option. No dependencies, MIT licence.
 
-RefractGL is shader-based "liquid glass" for ordinary DOM elements: refraction along a bevel profile, per-channel dispersion, blur that fades from rim to centre, specular highlights, Fresnel reflection and a rim light. Every glass element on the page is drawn by one WebGL2 context in a single draw call. WebGPU is available as an option. No dependencies, MIT licence.
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](LICENSE)
+[![WebGL2 + WebGPU](https://img.shields.io/badge/renders%20on-WebGL2%20%2B%20WebGPU-5b6cf0?style=flat-square)](#without-webgl2)
+[![No dependencies](https://img.shields.io/badge/dependencies-0-brightgreen?style=flat-square)](package.json)
+[![Size](https://img.shields.io/badge/size-35%20kB%20gzipped-blue?style=flat-square)](refractgl.js)
+[![Draw calls](https://img.shields.io/badge/draw%20calls-1%20per%20frame-blueviolet?style=flat-square)](#how-it-works)
+[![GitHub stars](https://img.shields.io/github/stars/cadmium228/RefractGL?style=flat-square&logo=github)](https://github.com/cadmium228/RefractGL/stargazers)
+
+[![RefractGL demo: glass card, capsules and dock over a mountain photo](docs/hero.jpg)](demo.html)
+
+<p align="center"><sub><a href="demo.html">Open the demo</a> — no server needed. Drag the lens, change any of the 42 options, save the result to a file.</sub></p></p>
 
 ```html
 <script src="refractgl.js"></script>
@@ -13,17 +22,17 @@ RefractGL is shader-based "liquid glass" for ordinary DOM elements: refraction a
 </script>
 ```
 
-## Files
+**Contents:** [Features](#features) · [Quick start](#quick-start) · [Material presets](#material-presets) · [Options](#options) · [How it works](#how-it-works) · [API](#api) · [Saving and loading settings](#saving-and-loading-settings) · [Backdrop source](#backdrop-source) · [Performance](#performance) · [Without WebGL2](#without-webgl2) · [Limitations](#limitations) · [Integration](#integration) · [Demo](#demo) · [Licence](#licence)
 
-| File | Contents |
-|---|---|
-| `refractgl.js` | The library: global `window.RefractGL` and CommonJS |
-| `refractgl.mjs` | Wrapper for `import RefractGL from './refractgl.mjs'` |
-| `refractgl.d.ts` | TypeScript types |
-| `package.json` | For npm and bundlers: `main`, `module`, `types`, `exports` |
-| `demo.html` | Demo and settings playground |
-| `README.md` | This file |
-| `LICENSE` | MIT licence |
+## Features
+
+- 🧊 **Optically motivated, not a CSS filter.** A superellipse bevel turns the surface into a normal field; Snell refraction, Fresnel and a directional highlight are computed from it. The edge is alpha-blended with exact pixel coverage, so there is no CSS clip and no stair steps.
+- 🎛 **20 materials, 42 options.** iOS 26 glass, its Clear and Tinted variants, visionOS, Windows Acrylic and Mica, frosted, smoked, ice, crystal, magnifier, bubble, fluted, water drop, sandblasted, dichroic, glass blocks, polished chrome, obsidian, rose. Mix them, animate them, or write your own.
+- 🌊 **Real distortions, not just blur.** Rippled and ribbed glass, fine grain, mosaic, bulge, chromatic shift across the pane, rainbow sheen on the rim, relief on the bevel. All of it in the same shader.
+- 🖼 **Any backdrop.** An `<img>`, a `<video>`, a `<canvas>` you paint yourself, a `VideoFrame` or an image bitmap; one upload per change, one shared blur pyramid.
+- ⚡ **Cheap at rest.** Redraws only what changed, sleeps when nothing moves, uploads a video once per frame of the video on Chromium. One context, one draw call.
+- 🧩 **Real DOM stays real.** The glass is a `<canvas>` inside the element: clicks, focus, hover, accessibility, z-index, `position: fixed/sticky`, transforms and text selection all keep working. Integrations for React and Vue are below.
+- 🎨 **Made for interfaces.** 42 options, typed schema for building your own panel, JSON save/load, presets as data, tweening with springs, reduced-motion and forced-colours handling, text-on-glass contrast helpers in the demo.
 
 ## Quick start
 
@@ -55,131 +64,49 @@ The folder can be installed as a package (`npm install ./refractgl` or through a
 
 Open `demo.html` in a browser; no server is needed. The photos load from Unsplash; offline, use the "Upload your photo" button.
 
-## How it works
+### Files
 
-```
- backdrop (img / video / canvas)
-     │  uploaded only when it changes
-     ▼
- texture + blur mip pyramid, shared by all panes
-     │
-     ▼
- dense atlas: panes that changed are packed side by side
-     │  one instanced draw call per frame (48 floats per pane)
-     ▼
- copy into a <canvas class="rgl-layer"> inside each element
-     │  direct: a copy from the WebGL canvas for each pane
-     │  staging: one GPU readback per frame, then 2D copies
-     ▼
- the DOM stays real: clicks, focus, hover, accessibility, z-index, transform
-```
-
-* **The layer lives inside the element.** The glass is a child `<canvas>`, so it follows scrolling, `position: fixed/sticky` and `transform` animations, and stacks correctly with other elements. The host gets the `rgl-host` class (`isolation: isolate`) and `position: relative` if it was `static`.
-* **One GPU context per page**, one backdrop texture, one draw call, however many panes there are.
-* **Redraw on change only.** A pane is redrawn only when its position, size, options or backdrop change. At rest the loop sleeps: it wakes on scroll, resize, a DOM change, a CSS animation or transition, font loading and every library call, and looks for anything else 4 times a second (`fps` reads 0 meanwhile). A pane with `opacity: 0` is not drawn at all and its layer is cleared.
-* **A smooth outline without a CSS clip.** The edge is computed in the shader: pixel coverage is the exact fraction of the pixel's area inside the rounded rectangle, and in the band near the edge (rim, contour line, highlight) the shader averages four rotated-grid samples. A 1 px rim weighs the same on straight runs and on corners, with no beading or stair steps. Against a 4× supersampled reference, the RMS error on the outline of the `ios` preset is 0.45 levels of 255 at DPR 1 (max 3.6) and 0.23 at DPR 2. A CSS `border-radius` clip with one sample per pixel gives 6.7 and 4.7.
-
-## API
-
-### `new RefractGL(element, options?)`
-
-`element`: an element or a CSS selector. Calling it again on the same element replaces the previous instance.
-
-| Method | What it does |
+| File | Contents |
 |---|---|
-| `setOptions(partial)` | Changes some options. Values are validated and clamped to range. Returns `this` |
-| `getOptions()` | All current options |
-| `resetOptions()` | Back to `RefractGL.DEFAULTS`, taking `RefractGL.defaults` into account |
-| `applyPreset(name, overrides?)` | Applies a material preset without touching the shape. An unknown name throws `RefractGL.Error` with code `unknown-preset`. Returns `this` |
-| `preset` | Name of the preset the current options match, or `null` (read-only) |
-| `animate(partial, { duration, easing, reducedMotion })` | Changes options smoothly. Returns `Promise<boolean>` |
-| `stopAnimation()` | Stops the animation at the current values. Returns `this` |
-| `toJSON()` | Options as a plain object (works with `JSON.stringify(glass)`) |
-| `exportJSON({ pretty })` | A `.json` document with the element's options |
-| `importJSON(input, { preset, merge })` | Applies a `.json` document and returns the parsed document |
-| `refresh()` | Re-read size and `border-radius` (done automatically on resize) |
-| `reinit(options?)` | Detach and re-attach the layer |
-| `dispose()` | Remove the layer and restore the element |
+| `refractgl.js` | The library: global `window.RefractGL` and CommonJS |
+| `refractgl.mjs` | Wrapper for `import RefractGL from './refractgl.mjs'` |
+| `refractgl.d.ts` | TypeScript types |
+| `package.json` | For npm and bundlers: `main`, `module`, `types`, `exports` |
+| `demo.html` | Demo and settings playground |
+| `docs/` | Screenshots and the lens animation used here |
+| `README.md` | This file |
+| `LICENSE` | MIT licence |
 
-### Element options
-
-Defaults live in `RefractGL.DEFAULTS`. Shared overrides for new instances: `RefractGL.defaults.blur = 10`.
-
-**Shape**
-
-| Option | Default | Range | What it does |
-|---|---|---|---|
-| `radius` | `'auto'` | `'auto'` or 0…400 px | Corner radius. `'auto'` takes `border-radius` from CSS: the glass has a single radius, so the largest of the four corners is used (percentages are relative to the shorter side; for elliptical corners the first value is used). A number also sets the host's `border-radius`, so text, focus ring and shadow match the glass |
-| `thickness` | `24` | 0…120 px | Bevel width: the band near the edge where the surface curves and refracts |
-| `bevelCurve` | `4` | 1…8 | Bevel profile: 1 is a straight chamfer, 2 an arc, 4 and above a flat centre with a steep edge |
-
-**Optics**
-
-| Option | Default | Range | What it does |
-|---|---|---|---|
-| `refraction` | `1` | −3…3 | Multiplier of the refraction offset. 0 gives flat glass. Above zero, the rim shows the backdrop from inside the element, stretched towards the edge. Below zero, it shows the backdrop from outside, pressed against the edge, as iOS glass does |
-| `ior` | `1.5` | 1…2.5 | Index of refraction (glass is about 1.5, water 1.33) |
-| `dispersion` | `0.35` | 0…1 | Chromatic dispersion: a different index of refraction for R, G and B |
-| `zoom` | `1` | 0.5…2 | Magnification of the backdrop under the glass (above 1 gives a magnifier) |
-
-**Blur**
-
-| Option | Default | Range | What it does |
-|---|---|---|---|
-| `blur` | `6` | 0…64 px | Blur in the flat centre |
-| `edgeBlur` | `1.5` | 0…64 px | Blur on the bevel. `edgeBlur < blur` gives a sharp lens at the rim and a frosted centre |
-| `blurFalloff` | `1.5` | 0.25…4 | Width of the rim-to-centre transition, in bevel widths |
-
-**Colour**
-
-| Option | Default | Range | What it does |
-|---|---|---|---|
-| `tint` | `'rgba(255,255,255,0.08)'` | CSS colour or `[r, g, b, a]` | Tint. The alpha sets the density |
-| `saturation` | `1.25` | 0…3 | Saturation of the backdrop under the glass |
-| `brightness` | `1.03` | 0…2 | Brightness (for panes over a dark backdrop try 0.6–0.9) |
-| `contrast` | `1` | 0…2 | Contrast of the backdrop under the glass |
-| `hue` | `0` | −180…180° | Hue shift |
-| `opacity` | `1` | 0…1 | Opacity of the whole glass layer. At `0` the pane is not drawn and costs no GPU time |
-| `vibrancy` | `0` | 0…1 | Vibrancy: the tint changes only lightness and the backdrop keeps its colour |
-| `adaptive` | `0` | 0…1 | Adaptive tone: the tint lightens over a light backdrop and darkens over a dark one (like the Tinted mode in iOS) |
-
-**Light**
-
-| Option | Default | Range | What it does |
-|---|---|---|---|
-| `specular` | `0.9` | 0…2 | Strength of the key highlight |
-| `shininess` | `60` | 8…256 | Highlight sharpness: higher means smaller and sharper |
-| `lightAngle` | `125` | 0…360° | Direction to the light: 0° is right, 90° is up |
-| `lightColor` | `'#ffffff'` | CSS colour | Colour of highlights, rim and reflection |
-| `bounce` | `0.4` | 0…1 | Bounce highlight on the opposite side |
-| `fresnel` | `0.8` | 0…2 | Fresnel reflection on the bevels |
-| `rim` | `0.5` | 0…2 | Rim light brightness |
-| `rimWidth` | `1.1` | 0.5…6 px | Rim width |
-| `rimFocus` | `0.78` | 0…1 | Rim directionality: 0 glows along the whole outline, 1 only on the light side |
-| `edgeLine` | `0` | 0…1 | A thin dark line on the very edge, like tinted iOS glass |
-| `edgeGlow` | `0` | 0…1 | A soft light band about 4 px wide along the inside of the outline |
-| `innerShadow` | `0.07` | 0…1 | Darkening near the edge for depth |
-
-Colours accept `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, named colours and an `[r, g, b, a]` array (0–1 or 0–255).
-
-Invalid values never break rendering: a number out of range is clamped, a non-numeric value or an unknown key is ignored. To see warnings in the console, enable `RefractGL.configure({ debug: true })`; to check values without applying them, use `RefractGL.validateOptions(obj)`, which returns `{ options, warnings }`.
-
-### Material presets
+## Material presets
 
 A preset defines the whole material: every option except the shape (`radius`, `thickness`). Options the preset does not name explicitly come from `RefractGL.DEFAULTS`, so switching from `lens` to `ios` also resets `zoom` to 1. Full values: `RefractGL.PRESETS.ios.options`.
 
-| `id` | Name | Description | `blur` | `edgeBlur` | `refraction` | `dispersion` | `zoom` | `tint` |
+[![Twenty materials over a city photo: iOS, Clear, Tinted, frosted, visionOS, smoked, ice, crystal, magnifier, bubble, acrylic, mica, fluted, water, etched, dichroic, blocks, chrome, obsidian, rose](docs/presets.jpg)](demo.html)
+
+All twenty, in the order of the table below, over the same photo. Each pane is 18 px of bevel; the material does the rest.
+
+| `id` | Name | What it looks like | `blur` | `edgeBlur` | `refraction` | `dispersion` | `zoom` | `tint` |
 |---|---|---|---|---|---|---|---|---|
-| `ios` | iOS Liquid Glass | iOS 26 Liquid Glass: a clear lens with a light milky haze and slight magnification; at the rim the backdrop from outside is pressed against the edge, and the edge glows softly. Works best with a 14–18 px bevel. | 0.9 | 2.5 | -2.6 | 0.05 | 1.2 | `rgba(255,255,255,0.2)` |
-| `iosClear` | iOS Clear | The Clear variant from iOS 26: almost no haze or blur, the backdrop shows through fully; edge and rim as on regular iOS glass. | 0.5 | 1.5 | -2.8 | 0.08 | 1.15 | `rgba(255,255,255,0.07)` |
-| `iosTinted` | iOS Tinted | The Tinted mode from iOS 26.1: denser and more contrasty than regular glass; the base lightens over a light backdrop and darkens over a dark one. | 4 | 6 | -2 | 0.05 | 1.1 | `rgba(128,128,128,0.45)` |
-| `frosted` | Frosted Glass | Frosted glass with a live lens at the rim: a blurred centre, crisp refraction at the edge, the backdrop keeps its colour. | 22 | 3 | 0.8 | 0.1 | 1 | `rgba(255,255,255,0.18)` |
-| `visionos` | visionOS Glass | The grey glass of visionOS windows: heavy blur, muted contrast, a light rim on top and a glow along the edge. | 36 | 4 | 0.5 | 0 | 1 | `rgba(110,110,118,0.38)` |
-| `smoked` | Smoked Glass | Darkened glass: the backdrop is muted but keeps its colour; a crisp lens at the rim and soft highlights. | 14 | 2.5 | 1 | 0.25 | 1 | `rgba(12,12,16,0.55)` |
+| `ios` | iOS Liquid Glass | A clear lens with a light milky haze and slight magnification; at the rim the backdrop from outside is pressed against the edge, and the edge glows softly. Works best with a 14–18 px bevel. | 0.9 | 2.5 | −2.6 | 0.05 | 1.2 | `rgba(255,255,255,0.2)` |
+| `iosClear` | iOS Clear | The Clear variant from iOS 26: almost no haze or blur, the backdrop shows through fully; edge and rim as on regular iOS glass. | 0.5 | 1.5 | −2.8 | 0.08 | 1.15 | `rgba(255,255,255,0.07)` |
+| `iosTinted` | iOS Tinted | The Tinted mode from iOS 26.1: denser and more contrasty than regular glass; the base lightens over a light backdrop and darkens over a dark one. | 4 | 6 | −2 | 0.05 | 1.1 | `rgba(128,128,128,0.45)` |
+| `frosted` | Frosted Glass | A blurred centre with a live lens at the rim, the backdrop keeps its colour. | 22 | 3 | 0.8 | 0.1 | 1 | `rgba(255,255,255,0.18)` |
+| `visionos` | visionOS Glass | Heavy blur, muted contrast, a light rim on top and a glow along the edge. | 36 | 4 | 0.5 | 0 | 1 | `rgba(110,110,118,0.38)` |
+| `smoked` | Smoked Glass | Darkened glass: the backdrop is muted but keeps its colour, crisp lens at the rim. | 14 | 2.5 | 1 | 0.25 | 1 | `rgba(12,12,16,0.55)` |
 | `ice` | Ice | Cool bluish glass: moderate blur, a bright rim, dispersion at the edge. | 9 | 1.5 | 1.1 | 0.35 | 1 | `rgba(205,232,255,0.22)` |
 | `crystal` | Crystal | Clear glass with maximum dispersion: a rainbow fringe along the edge. | 0 | 0 | 1.6 | 1 | 1 | `rgba(255,255,255,0.02)` |
 | `lens` | Magnifier | A magnifying lens: the centre enlarges the backdrop 1.5 times. | 0 | 0.5 | 1.3 | 0.25 | 1.5 | `rgba(255,255,255,0.03)` |
 | `bubble` | Bubble | A thin sphere: a rounded profile, strong dispersion and a bright highlight. | 0 | 0 | 1.8 | 0.8 | 0.9 | `rgba(255,255,255,0)` |
+| `acrylic` | Acrylic | The acrylic of Windows: a strong blur and a light haze, the backdrop keeps its colour. | 30 | 4 | 0.4 | 0.05 | 1 | `rgba(255,255,255,0.6)` |
+| `mica` | Mica | Mica of Windows 11: a very heavy blur, muted and slightly washed out, with a light rim. | 48 | 6 | 0.2 | 0 | 1 | `rgba(235,235,240,0.72)` |
+| `fluted` | Fluted Glass | Vertical ribs: the backdrop stretches into stripes, a crisp highlight on every rib. | 1 | 1 | 0.6 | 0.15 | 1 | `rgba(255,255,255,0.08)` |
+| `water` | Water Drop | A drop of water on the screen: a bulging lens with slow ripples and a soft chromatic edge. | 0 | 0 | 1.2 | 0.4 | 1.1 | `rgba(255,255,255,0.04)` |
+| `etched` | Etched Glass | Sandblasted glass: the backdrop dissolves into a fine grain, with a milky haze and a clear rim. | 6 | 2 | 0.6 | 0.05 | 1 | `rgba(255,255,255,0.3)` |
+| `dichroic` | Dichroic | The rim shifts through the rainbow where it turns, with a strong colour fringe. | 2 | 1 | 1.2 | 0.6 | 1 | `rgba(255,255,255,0.05)` |
+| `blocks` | Block Glass | Glass blocks: the backdrop breaks into soft squares, each with a glint at its rim. | 3 | 1 | 0.8 | 0.2 | 1 | `rgba(255,255,255,0.1)` |
+| `chrome` | Chrome | Bright polished glass: hard highlights, a strong reflection at the rim, a lit and a shaded side of the bevel. | 0 | 0 | 0.3 | 0.02 | 1 | `rgba(255,255,255,0.25)` |
+| `obsidian` | Obsidian | Black volcanic glass: glossy and dark, the backdrop only faintly visible, sharp highlights on a relieved rim. | 8 | 2 | 0.8 | 0.1 | 1 | `rgba(8,8,12,0.72)` |
+| `rose` | Rose Glass | Rose-tinted glass with a strong chromatic shift: a warm halo of colour toward the rim. | 2 | 1 | 1 | 0.5 | 1 | `rgba(255,120,150,0.14)` |
 
 ```js
 // on creation: explicit options win over the preset
@@ -198,6 +125,12 @@ RefractGL.PRESETS.ios.label;                     // 'iOS Liquid Glass'
 
 Do not confuse this with the `presets` block of a `.json` file (see "Saving and loading settings"): that block stores your own named sets of settings, not the built-in presets.
 
+### Distortion options in pictures
+
+[![Six panes over a city: grain, ripples, mosaic, iridescence, bulge with chromatic shift, relief with softening](docs/distortion.jpg)](demo.html)
+
+`etched` with more grain · `fluted` · `blocks` · `dichroic` · `water` with a stronger chromatic shift · `obsidian` with strong relief, a softened rim and a vignette.
+
 ### How the iOS presets were matched
 
 Apple does not publish Liquid Glass parameters, so the preset was fitted to an image rather than copied from the system. The reference for `ios` is an image of a glass circle 156 px across over a brick wall. The backdrop under the circle was reconstructed from the neighbouring rows of bricks; RefractGL then drew a circle of the same size with a 16 px bevel over that backdrop, and the parameters were tuned until the mean colour inside the circle, saturation, detail contrast and sharpness, and the brightness profile across the edge matched. The edge was decisive: in the reference, the backdrop from outside is pressed against the rim and bent along it, while a positive `refraction` pulls the backdrop from inside towards the edge and produces radial streaks. That is why the iOS presets use a negative `refraction`. The preset does not set the shape; the bevel width for iOS is about 14–18 px (a wider band takes up too much of the element), so choose `thickness` yourself.
@@ -210,6 +143,88 @@ Apple does not publish Liquid Glass parameters, so the preset was fitted to an i
 | Sharpness (mean luminance step between neighbouring pixels) | 2.30 | 2.26 |
 
 What matches: the backdrop is visible and slightly magnified, a light milky haze, about 1 px of blur, the backdrop from outside pressed against the rim, a soft light glow and a thin rim along the outline, no shadow. A per-pixel match is impossible because the backdrop under the reference circle is only an approximation. What the library does not have: the system adaptation for text that iOS applies to buttons and labelled bars. In the demo, a neutral contrast layer stands in for it (see "Demo"). `iosClear` and `iosTinted` have no references of their own and are derived from `ios`: the first with less haze and blur, the second denser, more contrasty and with an adaptive base, as Apple describes them.
+
+## Options
+
+Defaults live in `RefractGL.DEFAULTS`. Shared overrides for new instances: `RefractGL.defaults.blur = 10`.
+
+### Shape
+
+| Option | Default | Range | What it does |
+|---|---|---|---|
+| `radius` | `'auto'` | `'auto'` or 0…400 px | Corner radius. `'auto'` takes `border-radius` from CSS: the glass has a single radius, so the largest of the four corners is used (percentages are relative to the shorter side; for elliptical corners the first value is used). A number also sets the host's `border-radius`, so text, focus ring and shadow match the glass |
+| `thickness` | `24` | 0…120 px | Bevel width: the band near the edge where the surface curves and refracts |
+| `bevelCurve` | `4` | 1…8 | Bevel profile: 1 is a straight chamfer, 2 an arc, 4 and above a flat centre with a steep edge |
+
+### Optics
+
+| Option | Default | Range | What it does |
+|---|---|---|---|
+| `refraction` | `1` | −3…3 | Multiplier of the refraction offset. 0 gives flat glass. Above zero, the rim shows the backdrop from inside the element, stretched towards the edge. Below zero, it shows the backdrop from outside, pressed against the edge, as iOS glass does |
+| `ior` | `1.5` | 1…2.5 | Index of refraction (glass is about 1.5, water 1.33) |
+| `dispersion` | `0.35` | 0…1 | Chromatic dispersion: a different index of refraction for R, G and B |
+| `zoom` | `1` | 0.5…2 | Magnification of the backdrop under the glass (above 1 gives a magnifier) |
+
+### Blur
+
+| Option | Default | Range | What it does |
+|---|---|---|---|
+| `blur` | `6` | 0…64 px | Blur in the flat centre |
+| `edgeBlur` | `1.5` | 0…64 px | Blur on the bevel. `edgeBlur < blur` gives a sharp lens at the rim and a frosted centre |
+| `blurFalloff` | `1.5` | 0.25…4 | Width of the rim-to-centre transition, in bevel widths |
+
+### Colour
+
+| Option | Default | Range | What it does |
+|---|---|---|---|
+| `tint` | `'rgba(255,255,255,0.08)'` | CSS colour or `[r, g, b, a]` | Tint. The alpha sets the density |
+| `saturation` | `1.25` | 0…3 | Saturation of the backdrop under the glass |
+| `brightness` | `1.03` | 0…2 | Brightness (for panes over a dark backdrop try 0.6–0.9) |
+| `contrast` | `1` | 0…2 | Contrast of the backdrop under the glass |
+| `hue` | `0` | −180…180° | Hue shift |
+| `opacity` | `1` | 0…1 | Opacity of the whole glass layer. At `0` the pane is not drawn and costs no GPU time |
+| `vibrancy` | `0` | 0…1 | Vibrancy: the tint changes only lightness and the backdrop keeps its colour |
+| `adaptive` | `0` | 0…1 | Adaptive tone: the tint lightens over a light backdrop and darkens over a dark one (like the Tinted mode in iOS) |
+
+### Light
+
+| Option | Default | Range | What it does |
+|---|---|---|---|
+| `specular` | `0.9` | 0…2 | Strength of the key highlight |
+| `shininess` | `60` | 8…256 | Highlight sharpness: higher means smaller and sharper |
+| `lightAngle` | `125` | 0…360° | Direction to the light: 0° is right, 90° is up |
+| `lightColor` | `'#ffffff'` | CSS colour | Colour of highlights, rim and reflection |
+| `bounce` | `0.4` | 0…1 | Bounce highlight on the opposite side |
+| `fresnel` | `0.8` | 0…2 | Fresnel reflection on the bevels |
+| `rim` | `0.5` | 0…2 | Rim light brightness |
+| `rimWidth` | `1.1` | 0.5…6 px | Rim width |
+| `rimFocus` | `0.78` | 0…1 | Rim directionality: 0 glows along the whole outline, 1 only on the light side |
+| `edgeLine` | `0` | 0…1 | A thin dark line on the very edge, like tinted iOS glass |
+| `edgeGlow` | `0` | 0…1 | A soft light band about 4 px wide along the inside of the outline |
+| `innerShadow` | `0.07` | 0…1 | Darkening near the edge for depth |
+
+### Distortion
+
+| Option | Default | Range | What it does |
+|---|---|---|---|
+| `aberration` | `0` | 0…20 px | Chromatic shift of the R and B channels toward the edges of the pane, like a thick lens |
+| `dome` | `0` | 0…1 | The centre of the pane swells: magnification grows toward the edge (a lens, a drop) |
+| `soften` | `0` | 0…1 | The bevel averaged over a few pixels: a softer, sandblasted rim |
+| `relief` | `0` | 0…1 | A light line on the side of the bevel that faces the light, a shadow on the far side |
+| `grain` | `0` | 0…1 | Fine unevenness of the glass: the backdrop breaks up as behind textured glass |
+| `grainScale` | `4` | 1…64 px | Size of one grain cell |
+| `ripple` | `0` | 0…1 | Waves across the pane: they refract and catch the light like ribbed or water glass |
+| `rippleScale` | `16` | 2…200 px | Distance between two wave crests |
+| `rippleAngle` | `90` | 0…180° | Wave direction: 0° gives vertical ribs, 90° horizontal ones |
+| `pixelate` | `0` | 0…64 px | The backdrop breaks into squares of this size, as behind block glass; 0 is off |
+| `iridescence` | `0` | 0…1 | The rim takes a rainbow sheen where the surface turns |
+| `vignette` | `0` | 0…1 | Darkening toward the edges of the pane |
+
+`aberration`, `dome`, `soften`, `relief`, `grain`, `ripple`, `pixelate`, `iridescence` and `vignette` need the full pane shader. It is compiled on first use and costs about a quarter more GPU time than the plain one the other options run on, so a page that stays at zero pays nothing (see "Performance").
+
+Colours accept `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, named colours and an `[r, g, b, a]` array (0–1 or 0–255).
+
+Invalid values never break rendering: a number out of range is clamped, a non-numeric value or an unknown key is ignored. To see warnings in the console, enable `RefractGL.configure({ debug: true })`; to check values without applying them, use `RefractGL.validateOptions(obj)`, which returns `{ options, warnings }`.
 
 ### Animating options
 
@@ -245,6 +260,53 @@ for (const spec of RefractGL.SCHEMA) {
   panel.append(spec.label, input);
 }
 ```
+
+## How it works
+
+```
+ backdrop (img / video / canvas)
+     │  uploaded only when it changes
+     ▼
+ texture + blur mip pyramid, shared by all panes
+     │
+     ▼
+ dense atlas: panes that changed are packed side by side
+     │  one instanced draw call per frame (60 floats per pane)
+     ▼
+ copy into a <canvas class="rgl-layer"> inside each element
+     │  direct: a copy from the WebGL canvas for each pane
+     │  staging: one GPU readback per frame, then 2D copies
+     ▼
+ the DOM stays real: clicks, focus, hover, accessibility, z-index, transform
+```
+
+* **The layer lives inside the element.** The glass is a child `<canvas>`, so it follows scrolling, `position: fixed/sticky` and `transform` animations, and stacks correctly with other elements. The host gets the `rgl-host` class (`isolation: isolate`) and `position: relative` if it was `static`.
+* **One GPU context per page**, one backdrop texture, one draw call, however many panes there are.
+* **Two pane shaders, the light one by default.** A pane that uses a distortion option (`aberration`, `dome`, `soften`, `relief`, `grain`, `ripple`, `pixelate`, `iridescence`, `vignette`) is drawn by the full shader, compiled on first use; everything else runs on the plain one. On a 1280×800 GeForce GTX 1650 the plain shader costs 8–10% less GPU time than the single shader of 1.1 and the full one about 25% more, so pages that stay at zero get the lighter one for free.
+* **Redraw on change only.** A pane is redrawn only when its position, size, options or backdrop change. At rest the loop sleeps: it wakes on scroll, resize, a DOM change, a CSS animation or transition, font loading and every library call, and looks for anything else 4 times a second (`fps` reads 0 meanwhile). A pane with `opacity: 0` is not drawn at all and its layer is cleared.
+* **A smooth outline without a CSS clip.** The edge is computed in the shader: pixel coverage is the exact fraction of the pixel's area inside the rounded rectangle, and in the band near the edge (rim, contour line, highlight) the shader averages four rotated-grid samples. A 1 px rim weighs the same on straight runs and on corners, with no beading or stair steps. Against a 4× supersampled reference, the RMS error on the outline of the `ios` preset is 0.45 levels of 255 at DPR 1 (max 3.6) and 0.23 at DPR 2. A CSS `border-radius` clip with one sample per pixel gives 6.7 and 4.7.
+
+## API
+
+### `new RefractGL(element, options?)`
+
+`element`: an element or a CSS selector. Calling it again on the same element replaces the previous instance.
+
+| Method | What it does |
+|---|---|
+| `setOptions(partial)` | Changes some options. Values are validated and clamped to range. Returns `this` |
+| `getOptions()` | All current options |
+| `resetOptions()` | Back to `RefractGL.DEFAULTS`, taking `RefractGL.defaults` into account |
+| `applyPreset(name, overrides?)` | Applies a material preset without touching the shape. An unknown name throws `RefractGL.Error` with code `unknown-preset`. Returns `this` |
+| `preset` | Name of the preset the current options match, or `null` (read-only) |
+| `animate(partial, { duration, easing, reducedMotion })` | Changes options smoothly. Returns `Promise<boolean>` |
+| `stopAnimation()` | Stops the animation at the current values. Returns `this` |
+| `toJSON()` | Options as a plain object (works with `JSON.stringify(glass)`) |
+| `exportJSON({ pretty })` | A `.json` document with the element's options |
+| `importJSON(input, { preset, merge })` | Applies a `.json` document and returns the parsed document |
+| `refresh()` | Re-read size and `border-radius` (done automatically on resize) |
+| `reinit(options?)` | Detach and re-attach the layer |
+| `dispose()` | Remove the layer and restore the element |
 
 ### Static methods
 
@@ -298,7 +360,7 @@ RefractGL.on('stats', (s) => console.log(s.fps, s.cpuMs, s.compositor, s.gpu));
 RefractGL.on('compositor', ({ compositor, reason }) => { /* auto mode switched to 'staging' */ });
 ```
 
-## Saving and loading settings (.json)
+## Saving and loading settings
 
 ### Format
 
@@ -317,7 +379,7 @@ RefractGL.on('compositor', ({ compositor, reason }) => { /* auto mode switched t
 * `options`: settings of one element. `presets`: named sets. `config`: portable render settings (`backend`, `compositor`, `renderScale`, `maxDpr`). Any of the three blocks can be omitted.
 * `version` is the version of the file format (`RefractGL.FORMAT_VERSION`), not of the library.
 * A bare options object without the wrapper is accepted too: `{ "blur": 4, "tint": "#ffffff22" }`.
-* Exporting an instance writes all 25 options, so the file does not depend on default values that may change later. An options object is exported as is, validated keys only.
+* Exporting an instance writes all 42 options, so the file does not depend on default values that may change later. An options object is exported as is, validated keys only.
 
 ### API
 
@@ -388,7 +450,7 @@ A DOM snapshot (html-to-image, modern-screenshot) works as a source too: capture
 
 A source with transparent pixels keeps them transparent under the glass: the pane takes the alpha of the backdrop under it.
 
-## Firefox and performance
+## Performance
 
 ### What is taken care of
 
@@ -397,12 +459,24 @@ On every `drawImage(webglCanvas)` Firefox reads the whole WebGL buffer back from
 * **The `staging` copy mode.** The finished frame is read from video memory once into a helper 2D canvas, and panes are copied from there. With `compositor: 'auto'` it is enabled in Firefox right away. Other browsers use `direct`, but if copying consistently takes longer than 3 ms per frame, the mode switches to `staging` and a `compositor` event fires. Quality is the same.
 * **A dense atlas.** Changed panes are packed side by side; the atlas grows at once and shrinks with a delay. Only the occupied area is read back.
 * **The backdrop is uploaded only when it changes.** A canvas is static by default. A video is uploaded once per frame of the video in Chromium, not once per frame of the page: at 60 Hz with a 30 fps video that is half the uploads, and half the redraws of the panes above it. A paused video that is on screen shows the frame it lands on after a seek. In Firefox, and for a video that is not on screen (`display: none` or outside the viewport), it is every frame of the page: there the frame a video serves lags the signals that announce it, and uploading by them now and then shows the frame before.
-* **Fewer samples in the flat part.** In the centre of a pane, where there is no refraction, dispersion takes one set of samples instead of three.
+* **Two pane shaders.** A page that uses no distortion option draws the plain shader: 8–10% less GPU time per pane than the single shader of 1.1. The full one is compiled on first use and costs about 25% more; it is paid only where a pane asks for it.
+* **Fewer samples in the flat part.** In the centre of a pane, where there is no refraction, dispersion takes one set of samples instead of three, and the Fresnel reflection is computed without the environment lookup it cannot use.
 * **No automatic degradation.** The library never lowers `renderScale`, turns off dispersion or falls back to CSS on its own. If a device struggles, reduce the load explicitly: `renderScale`, `maxDpr`, `backdropScale`.
 
 ### Measurements
 
-Environment: a virtual machine without a GPU, Firefox on software OpenGL (llvmpipe), a 1440×900 window, DPR 1, an earlier layout of the demo with 7 glass panes (the current demo has 11: the hero card, two header capsules and the autoplay button were added). Software rendering is many times slower than a real GPU, so the ratios matter more than the absolute numbers.
+GPU time of one fullscreen pane (896×576, plain shader), min of 7 batches of 200 draws, GeForce GTX 1650, Chromium:
+
+| Preset | 1.1 | 1.2, plain | 1.2, full |
+|---|---|---|---|
+| `ios` | 0.220 ms | 0.201 ms | — |
+| `frosted` | 0.207 ms | 0.189 ms | — |
+| `crystal` | 0.194 ms | 0.173 ms | — |
+| `fluted` / `water` / `dichroic` | — | — | 0.27–0.35 ms |
+
+A frame with the eleven panes of the demo during a scroll keeps the main thread at about 2–3 ms and produces no long tasks (Chromium, the same GTX 1650).
+
+Environment of the browser numbers: a virtual machine without a GPU, Firefox on software OpenGL (llvmpipe), a 1440×900 window, DPR 1, an earlier layout of the demo with 7 glass panes (the current demo has 11: the hero card, two header capsules and the autoplay button were added). Software rendering is many times slower than a real GPU, so the ratios matter more than the absolute numbers.
 
 | Scenario | Firefox |
 |---|---|
@@ -497,14 +571,21 @@ Svelte: an action with `update` and `destroy`. Angular: a directive with `ngAfte
 
 ## Demo
 
-* **The first-screen photo is at full brightness:** no dimming, gradients or shadows under the text. The title and lead sit on a glass card, and the logo and header links on glass capsules. The trade-off: the card covers the middle of the picture, while the photo around it shows as is. Once the page scrolls, the header turns solid and the capsules fade out.
+| The playground | The settings drawer |
+|---|---|
+| [![The lens over a photo, material chips above it](docs/playground.jpg)](demo.html) | [![Element picker, a preset picker with a description, shape sliders](docs/settings.jpg)](demo.html) |
+
+![Dragging the lens across the photo: the backdrop bends through it while the tab bar's indicator follows the pointer](docs/lens.gif)
+
+The first-screen photo is at full brightness: no dimming, gradients or shadows under the text. The title and lead sit on a glass card, and the logo and header links on glass capsules, so you see the material over the photo as it is. Once the page scrolls, the header turns solid and the capsules fade out.
+
 * **The code field and the dock** are glass and refract the photo. The dock has four Unsplash photos, an upload button for your own photo and photo credits. A picked photo crossfades in (360 ms).
 * **The Playground** (header link, or scroll down) shows glass in motion:
-  * **The lens** can be dragged with a mouse, a finger or the arrow keys (Shift takes bigger steps). Its material is chosen above the stage: Magnifier, iOS, iOS Clear, Frosted, Ice, Crystal (arrow keys switch). Its position is stored as a fraction of the stage and survives window resizes.
+  * **The lens** can be dragged with a mouse, a finger or the arrow keys (Shift takes bigger steps). Its material is chosen above the stage: Magnifier, iOS, iOS Clear, Frosted, Ice, Crystal, Fluted, Water, Dichroic, Acrylic (arrow keys switch). Its position is stored as a fraction of the stage and survives window resizes.
   * **The tab bar** has a liquid lens indicator: it follows the pointer on a spring, stretches with speed, turns clear while moving and then settles on the selected tab. Keyboard: arrow keys, Home, End.
   * **Photos change on their own:** while the Playground is on screen, the four photos take turns, 5 s each, with a 0.7 s transition. The button at the top right of the stage pauses and resumes (resuming shows the next photo at once). With `prefers-reduced-motion` or data saving (Save-Data) it starts paused, and the transition shortens to 180 ms. It waits while the Playground is off screen or the tab is hidden, and stops when you upload your own photo. Picking a photo in the dock restarts the countdown. The next photo is loaded ahead and decoded off the main thread (`createImageBitmap`), and its brightness for text contrast is computed in idle slices, so the change creates no long tasks on the main thread.
 * **Text on glass adapts to the backdrop,** as in iOS: dark over a light part of the photo, light over a dark one. If the glass is too clear for text over a busy area, the demo adds the weakest neutral layer to the tint at which the text passes WCAG over the brightest (or darkest) pixel under it. This applies to the hero card and the header capsules alike. During a photo change, the check covers both pictures at once, so text stays readable mid-transition. For adaptive presets the base is fixed to a light or dark grey so contrast does not drift. The Playground lens carries no text and shows the material as is.
-* **Glass settings** opens a panel: element picker (header, hero card, code field, dock, tooltip and menu, the tab bar with the autoplay button, its lens, the Playground lens), a material preset picker with descriptions (the change animates), 30 settings in groups, and a Rendering group (WebGL2 or WebGPU, copy method, render scale, FPS, CPU per frame, draw calls, GPU). Opened from the keyboard, focus moves into the panel; opened with a mouse, it stays on the button.
+* **Glass settings** opens a panel: element picker (header, hero card, code field, dock, tooltip and menu, the tab bar with the autoplay button, its lens, the Playground lens), a material preset picker with descriptions (the change animates), 42 settings in groups — including the Distortion group with every parameter of the newer materials — and a Rendering group (WebGL2 or WebGPU, copy method, render scale, FPS, CPU per frame, draw calls, GPU). Opened from the keyboard, focus moves into the panel; opened with a mouse, it stays on the button.
 * **Save .json** writes the settings of all eight elements and the render settings. **Open .json** accepts such a file, a single-element file or a bare options object, and reports what was applied and what was skipped.
 * **Photo credits and tooltips** are anchored to their buttons: on scroll they move with the dock instead of staying put.
 * With `prefers-reduced-transparency` and `prefers-contrast: more` the glass becomes dense and dark; with `prefers-reduced-motion` animations are off and the photo change starts paused.

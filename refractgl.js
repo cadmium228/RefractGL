@@ -40,6 +40,7 @@
     { id: 'blur', label: 'Blur', name: 'Blur' },
     { id: 'color', label: 'Colour', name: 'Color' },
     { id: 'light', label: 'Light', name: 'Light' },
+    { id: 'distort', label: 'Distortion', name: 'Distortion' },
   ].map(Object.freeze));
 
   const S = (key, group, type, def, min, max, step, unit, label, name, hint) =>
@@ -76,6 +77,18 @@
     S('edgeLine', 'light', 'number', 0, 0, 1, 0.01, '', 'Edge line', 'Edge line', 'A thin dark line on the very edge, like iOS glass'),
     S('edgeGlow', 'light', 'number', 0, 0, 1, 0.01, '', 'Edge glow', 'Edge glow', 'A soft light band along the inside of the outline'),
     S('innerShadow', 'light', 'number', 0.07, 0, 1, 0.01, '', 'Inner shadow', 'Inner shadow'),
+    S('aberration', 'distort', 'number', 0, 0, 20, 0.1, 'px', 'Chromatic shift', 'Chromatic shift', 'The R and B channels drift apart toward the edges of the pane, as through a thick lens'),
+    S('dome', 'distort', 'number', 0, 0, 1, 0.01, '', 'Bulge', 'Bulge', 'The centre of the pane swells like a lens: magnification grows toward the edge'),
+    S('soften', 'distort', 'number', 0, 0, 1, 0.01, '', 'Edge softening', 'Edge softening', 'The bevel is averaged over a few pixels: a softer, sandblasted rim'),
+    S('relief', 'distort', 'number', 0, 0, 1, 0.01, '', 'Bevel relief', 'Bevel relief', 'A light line on the side that faces the light, a shadow on the far side'),
+    S('grain', 'distort', 'number', 0, 0, 1, 0.01, '', 'Grain', 'Grain', 'Fine unevenness of the glass: the backdrop breaks up as behind textured glass'),
+    S('grainScale', 'distort', 'number', 4, 1, 64, 0.5, 'px', 'Grain size', 'Grain size'),
+    S('ripple', 'distort', 'number', 0, 0, 1, 0.01, '', 'Ripples', 'Ripples', 'Waves across the pane, as on water or ribbed glass'),
+    S('rippleScale', 'distort', 'number', 16, 2, 200, 1, 'px', 'Ripple spacing', 'Ripple spacing'),
+    S('rippleAngle', 'distort', 'number', 90, 0, 180, 1, '°', 'Ripple direction', 'Ripple direction', '0° gives vertical ribs, 90° horizontal ones'),
+    S('pixelate', 'distort', 'number', 0, 0, 64, 0.5, 'px', 'Mosaic', 'Mosaic', 'The backdrop breaks into squares, as behind block glass'),
+    S('iridescence', 'distort', 'number', 0, 0, 1, 0.01, '', 'Iridescence', 'Iridescence', 'The rim takes a rainbow sheen where the surface turns'),
+    S('vignette', 'distort', 'number', 0, 0, 1, 0.01, '', 'Vignette', 'Vignette', 'Darkening toward the edges of the pane'),
   ]);
 
   const SCHEMA_MAP = Object.create(null);
@@ -88,6 +101,8 @@
   /* ------------------------------------------------------------------ */
 
   const SHAPE_KEYS = Object.freeze(['radius', 'thickness']);
+  // Options that need the full pane shader; the plain one is compiled without them.
+  const DISTORT_KEYS = ['aberration', 'dome', 'soften', 'relief', 'grain', 'ripple', 'pixelate', 'iridescence', 'vignette'];
   const EASINGS = Object.freeze({
     linear: (t) => t,
     in: (t) => t * t * t,
@@ -153,6 +168,64 @@
       tint: 'rgba(255,255,255,0)', saturation: 1.25, brightness: 1.06, specular: 1.4, shininess: 160,
       bounce: 0.7, fresnel: 1.4, rim: 0.9, rimWidth: 1.4, innerShadow: 0,
     }),
+    P_('acrylic', 'Acrylic', 'Acrylic', 'The acrylic of Windows: a strong blur and a light haze, the backdrop keeps its colour.', {
+      bevelCurve: 2.5, refraction: 0.4, dispersion: 0.05, blur: 30, edgeBlur: 4, blurFalloff: 1,
+      tint: 'rgba(255,255,255,0.6)', saturation: 1.4, brightness: 1.05, contrast: 0.95, specular: 0.2,
+      shininess: 30, lightAngle: 120, bounce: 0.5, fresnel: 0.3, rim: 0.3, rimWidth: 1, rimFocus: 0.5,
+      edgeLine: 0.15, edgeGlow: 0.3, innerShadow: 0,
+    }),
+    P_('mica', 'Mica', 'Mica', 'Mica of Windows 11: a very heavy blur, muted and slightly washed out, with a light rim.', {
+      bevelCurve: 4, refraction: 0.2, dispersion: 0, blur: 48, edgeBlur: 6, blurFalloff: 1,
+      tint: 'rgba(235,235,240,0.72)', saturation: 0.7, brightness: 1.04, contrast: 0.92, specular: 0.1,
+      shininess: 20, lightAngle: 90, bounce: 0.3, fresnel: 0.25, rim: 0.35, rimWidth: 1.2, rimFocus: 0.6,
+      edgeLine: 0.1, edgeGlow: 0.25, innerShadow: 0,
+    }),
+    P_('fluted', 'Fluted Glass', 'Fluted Glass', 'Glass with vertical ribs: the backdrop stretches into stripes, a crisp highlight on every rib.', {
+      bevelCurve: 3, refraction: 0.6, dispersion: 0.15, blur: 1, edgeBlur: 1, blurFalloff: 1,
+      tint: 'rgba(255,255,255,0.08)', saturation: 1.05, specular: 0.5, shininess: 60, lightAngle: 125,
+      bounce: 0.5, fresnel: 0.7, rim: 0.6, rimWidth: 1, rimFocus: 0.5, edgeLine: 0.1, edgeGlow: 0.3,
+      innerShadow: 0, ripple: 1, rippleScale: 12, rippleAngle: 0,
+    }),
+    P_('water', 'Water Drop', 'Water Drop', 'A drop of water on the screen: a bulging lens with slow ripples and a soft chromatic edge.', {
+      bevelCurve: 1.6, refraction: 1.2, ior: 1.33, dispersion: 0.4, zoom: 1.1, blur: 0, edgeBlur: 0,
+      tint: 'rgba(255,255,255,0.04)', saturation: 1.1, specular: 1.2, shininess: 120, lightAngle: 125,
+      bounce: 0.7, fresnel: 1.1, rim: 0.7, rimWidth: 1.2, innerShadow: 0, dome: 1, ripple: 0.2,
+      rippleScale: 64, rippleAngle: 30,
+    }),
+    P_('etched', 'Etched Glass', 'Etched Glass', 'Sandblasted glass: the backdrop dissolves into a fine grain, with a milky haze and a clear rim.', {
+      bevelCurve: 3, refraction: 0.6, dispersion: 0.05, blur: 6, edgeBlur: 2, blurFalloff: 1,
+      tint: 'rgba(255,255,255,0.3)', saturation: 1.2, brightness: 1.05, specular: 0.4, shininess: 50,
+      lightAngle: 125, bounce: 0.5, fresnel: 0.5, rim: 0.5, rimWidth: 1.1, rimFocus: 0.5, edgeLine: 0.25,
+      edgeGlow: 0.4, innerShadow: 0, grain: 0.7, grainScale: 3,
+    }),
+    P_('dichroic', 'Dichroic', 'Dichroic', 'Dichroic glass: the rim shifts through the rainbow where it turns, with a strong colour fringe.', {
+      bevelCurve: 2, refraction: 1.2, ior: 1.7, dispersion: 0.6, blur: 2, edgeBlur: 1, blurFalloff: 1,
+      tint: 'rgba(255,255,255,0.05)', saturation: 1.3, specular: 0.9, shininess: 90, lightAngle: 125,
+      bounce: 0.5, fresnel: 0.9, rim: 0.6, rimWidth: 1, innerShadow: 0, iridescence: 1,
+    }),
+    P_('blocks', 'Block Glass', 'Block Glass', 'Glass blocks: the backdrop breaks into soft squares, each with a glint at its rim.', {
+      bevelCurve: 3, refraction: 0.8, dispersion: 0.2, blur: 3, edgeBlur: 1, blurFalloff: 1,
+      tint: 'rgba(255,255,255,0.1)', saturation: 1.1, specular: 0.7, shininess: 70, lightAngle: 125,
+      bounce: 0.5, fresnel: 0.7, rim: 0.5, rimWidth: 1, innerShadow: 0, pixelate: 14,
+    }),
+    P_('chrome', 'Chrome', 'Chrome', 'Bright polished glass: hard highlights, a strong reflection at the rim, a lit and a shaded side of the bevel.', {
+      bevelCurve: 2.6, refraction: 0.3, dispersion: 0.02, blur: 0, edgeBlur: 0, tint: 'rgba(255,255,255,0.25)',
+      saturation: 1.1, brightness: 1.08, specular: 1.5, shininess: 200, lightAngle: 125, bounce: 0.3,
+      fresnel: 2, rim: 0.8, rimWidth: 1.2, rimFocus: 0.4, edgeLine: 0.1, edgeGlow: 0.4, innerShadow: 0,
+      relief: 0.5,
+    }),
+    P_('obsidian', 'Obsidian', 'Obsidian', 'Black volcanic glass: glossy and dark, the backdrop only faintly visible, sharp highlights on a relieved rim.', {
+      bevelCurve: 2.4, refraction: 0.8, dispersion: 0.1, blur: 8, edgeBlur: 2, blurFalloff: 1,
+      tint: 'rgba(8,8,12,0.72)', vibrancy: 0.3, saturation: 1.1, brightness: 0.95, contrast: 1.15,
+      specular: 1.1, shininess: 140, lightAngle: 125, bounce: 0.4, fresnel: 0.8, rim: 0.6, rimWidth: 1,
+      rimFocus: 0.55, edgeLine: 0, edgeGlow: 0.3, innerShadow: 0.05, relief: 0.4, vignette: 0.35,
+    }),
+    P_('rose', 'Rose Glass', 'Rose Glass', 'Rose-tinted glass with a strong chromatic shift: a warm halo of colour toward the rim.', {
+      bevelCurve: 2.6, refraction: 1, ior: 1.55, dispersion: 0.5, blur: 2, edgeBlur: 1, blurFalloff: 1,
+      tint: 'rgba(255,120,150,0.14)', saturation: 1.2, brightness: 1.02, specular: 0.8, shininess: 80,
+      lightAngle: 125, bounce: 0.5, fresnel: 0.8, rim: 0.6, rimWidth: 1.1, innerShadow: 0, aberration: 6,
+      dome: 0.25,
+    }),
   ]);
   const PRESETS = Object.freeze(PRESET_LIST.reduce((o, p) => { o[p.id] = p; return o; }, {}));
 
@@ -207,8 +280,8 @@
   const MAX_RESTARTS = 6;      // quick failures in a row before mode 'unsupported'
   const STABLE_MS = 5000;      // a backend that lived this long resets the failure count
 
-  const ATTRS = ['Atlas', 'Local', 'Rect', 'Shape', 'Optic', 'Blur', 'Color', 'Light', 'Misc', 'Tint', 'Lcol', 'Xtra'];
-  const FLOATS = ATTRS.length * 4;  // 48 floats per pane instance
+  const ATTRS = ['Atlas', 'Local', 'Rect', 'Shape', 'Optic', 'Blur', 'Color', 'Light', 'Misc', 'Tint', 'Lcol', 'Xtra', 'Dm', 'Gr', 'Px'];
+  const FLOATS = ATTRS.length * 4;  // 60 floats per pane instance
   const STRIDE = FLOATS * 4;        // bytes
   const VIS_OPTS = { opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true };
   const BLEED_FRAMES = 6;     // frames of movement drawn ahead of a pane at the viewport edge (see RefractGL#_bleed)
@@ -473,12 +546,25 @@
 layout(location=0) in vec2 aCorner;
 ${ATTRS.map((n, i) => `layout(location=${i + 1}) in vec4 a${n};`).join('\n')}
 uniform vec2 uAtlasSize;
+uniform sampler2D uTex;
+uniform vec4 uBackdrop;  // backdrop rect, CSS px (viewport)
+uniform vec4 uTexInfo;   // texW, texH, maxLod, 0
 out vec2 vEl;
 ${V.map((n) => `flat out vec4 v${n};`).join('\n')}
+const vec3 W709 = vec3(0.2126, 0.7152, 0.0722);
+vec2 toUV(vec2 css) { return (css - uBackdrop.xy) / uBackdrop.zw; }
+vec3 straight(vec4 p) { return p.rgb / max(p.a, 1e-4); }
 void main() {
   vec2 ap = aAtlas.xy + aCorner * aAtlas.zw;
   vEl = aLocal.xy + aCorner * aAtlas.zw;
   ${V.map((n) => `v${n} = a${n};`).join(' ')}
+  // Adaptive tint: the mean lightness under the pane, once per vertex instead of once per pixel.
+  vLcol.w = 0.0;
+  if (vXtra.y > 0.0) {
+    float texPerCss = uTexInfo.x / uBackdrop.z;
+    float lodAvg = clamp(log2(max(min(aRect.z, aRect.w) * texPerCss, 1.0)), 0.0, uTexInfo.z);
+    vLcol.w = dot(straight(textureLod(uTex, toUV(aRect.xy + aRect.zw * 0.5), lodAvg)), W709);
+  }
   vec2 c = ap / uAtlasSize * 2.0 - 1.0;
   gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
 }`;
@@ -490,9 +576,12 @@ void main() {
   // vColor: saturation, brightness, contrast, hue (rad)
   // vLight: specular, fresnel, rim, rim width (CSS px)
   // vMisc:  inner shadow, bounce, opacity, edge glow
-  // vTint:  rgba            vLcol: light colour rgb
+  // vTint:  rgba            vLcol: light colour rgb, mean lightness under the pane (adaptive tint)
   // vXtra:  vibrancy, adaptive, edge line, rim focus
-  const PANE_FS = `#version 300 es
+  // vDm:    chromatic shift, bulge, edge softening, bevel relief
+  // vGr:    grain, grain size, ripples, ripple spacing    vPx: mosaic, iridescence, vignette, ripple direction
+  const yes = (code) => code, no = () => '';   // a distortion block goes into the full variant only
+  const paneFS = (D) => `#version 300 es
 precision highp float;
 in vec2 vEl;
 ${V.map((n) => `flat in vec4 v${n};`).join('\n')}
@@ -520,12 +609,21 @@ vec4 tap(vec2 uv, float lod) {
 // its alpha to the pane (gAlpha), so it does not turn dark and opaque over the page.
 vec3 straight(vec4 p) { return p.rgb / max(p.a, 1e-4); }
 float gAlpha = 1.0;
+// Outward normal of the rounded box: exact where the box is round (the rim) or along an edge, and
+// toward the nearest edge in the flat part, where only the antialiasing asks for it.
 vec2 outward(vec2 p, vec2 hs, float rp) {
-  vec2 g = vec2(sdBox(p + vec2(0.5, 0.0), hs, rp) - sdBox(p - vec2(0.5, 0.0), hs, rp),
-                sdBox(p + vec2(0.0, 0.5), hs, rp) - sdBox(p - vec2(0.0, 0.5), hs, rp));
-  float glen = length(g);
-  return glen > 1e-5 ? g / glen : vec2(0.0);
+  vec2 q = abs(p) - hs + rp;
+  if (q.x > 0.0 || q.y > 0.0) { vec2 m = max(q, vec2(0.0)); float l = length(m); return l > 1e-5 ? m / l * vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0) : vec2(0.0); }
+  if (q.x > q.y + 1e-4) return vec2(p.x < 0.0 ? -1.0 : 1.0, 0.0);
+  if (q.y > q.x + 1e-4) return vec2(0.0, p.y < 0.0 ? -1.0 : 1.0);
+  return vec2(0.0);
 }
+${D(`float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+}`)}
 // Share of a pixel (a unit square, half widths hw along the edge normal) lying less than x beyond
 // its centre: the CDF of the sum of two uniforms. Exact area coverage for a straight edge at any angle.
 // x is clamped to the pixel's reach first: far from the edge the squares would be large and their
@@ -549,21 +647,49 @@ vec4 shade(vec2 q, vec3 tc) {
   float rp = min(max(r, t), m0);                     // smoothed SDF avoids creases
   float e = max(-sdBox(p, hs, rp), 0.0);
   float s = clamp(e / t, 0.0, 1.0);
-  vec2 g = outward(p, hs, rp);                       // outward direction
+  vec2 g = vec2(0.0);                              // outward direction
   float slope = 0.0;
   if (s < 1.0 && vShape.y > 0.0) {
+    g = outward(p, hs, rp);
     float k = max(vShape.z, 1.0);
     float m = 1.0 - s;
     float mk1 = k > 1.001 ? pow(m, k - 1.0) : 1.0;
     slope = min(mk1 * pow(max(1.0 - mk1 * m, 1e-4), 1.0 / k - 1.0), 10.0);
+${D(`    if (vDm.z > 0.001) {
+      // Softened rim: the slope averaged over a stretch of the edge normal.
+      float d = vDm.z * t * 0.5;
+      float s1 = clamp(-sdBox(p + g * d, hs, rp) / t, 0.0, 1.0), s2 = clamp(-sdBox(p - g * d, hs, rp) / t, 0.0, 1.0);
+      float m1 = 1.0 - s1, m2 = 1.0 - s2;
+      slope = (1.0 - vDm.z * 0.5) * slope + vDm.z * 0.25 * (min(mk1 * pow(max(1.0 - mk1 * m1, 1e-4), 1.0 / k - 1.0), 10.0) + min(mk1 * pow(max(1.0 - mk1 * m2, 1e-4), 1.0 / k - 1.0), 10.0));
+    }`)}
   }
-  vec3 n = normalize(vec3(g * slope, 1.0));
+  vec2 nb = g * slope;
+  float bendy = slope;   // what turns the surface: the bevel, or the ripples
+${D(`  float rs = 0.0;   // slope of the ripples along their direction
+  vec2 rd = vec2(0.0);
+  if (vGr.z > 0.001) {
+    // Ripples: the surface turns along their direction, so they refract and catch the light.
+    rd = vec2(cos(vPx.w), sin(vPx.w));
+    rs = vGr.z * 1.6 * smoothstep(0.5, 1.0, clamp(e / (2.0 * t), 0.0, 1.0)) * cos(dot(p, rd) * 6.2831853 / vGr.y);
+    nb += rd * rs;
+    bendy = slope + abs(rs);
+  }
+`)}  vec3 n = normalize(vec3(nb, 1.0));
+  vec3 nL = n;${D(`   // Lighting sees a flatter ripple, or every crest turns into a hard glint
+  if (vGr.z > 0.001) nL = normalize(vec3(g * slope + rd * clamp(rs, -0.3, 0.3) / ((1.0 + slope) * (1.0 + slope)), 1.0));`)}
 
   vec2 cpp = vRect.zw / size;                        // CSS px per element px
-  vec2 css = vRect.xy + q * cpp;
   vec2 ctr = vRect.xy + vRect.zw * 0.5;
-  vec2 base = ctr + (css - ctr) / max(vShape.w, 0.05);
-  float depth = t * vOptic.x;
+  vec2 rel = vRect.xy + q * cpp - ctr;
+${D(`  if (vDm.y > 0.001) {
+    // Bulge: magnification grows toward the edge of the pane.
+    vec2 hc = vec2(min(vRect.z, vRect.w)) * 0.5;
+    vec2 rn = rel / hc;
+    rel *= 1.0 + vDm.y * 0.8 * dot(rn, rn);
+  }`)}
+  vec2 base = ctr + rel / max(vShape.w, 0.05);
+${D(`  if (vPx.x > 0.5) base = ctr + (floor((base - ctr) / vPx.x + 0.5) * vPx.x);   // mosaic
+`)}  float depth = t * vOptic.x;
   float ior = max(vOptic.y, 1.0001);
   float spread = vOptic.z * 0.12;
 
@@ -573,18 +699,24 @@ vec4 shade(vec2 q, vec3 tc) {
   float texPerCss = uTexInfo.x / uBackdrop.z;
   float lod = clamp(log2(max(blurCss * texPerCss, 1.0)), 0.0, uTexInfo.z);
 
-  // Snell refraction (+ per-channel IOR for dispersion)
+  // Snell refraction (+ per-channel IOR for dispersion); grain shifts the sampled point
   const vec3 I = vec3(0.0, 0.0, -1.0);
   vec3 Tg = refract(I, n, 1.0 / ior);
   vec2 offG = Tg.xy / max(-Tg.z, 0.2) * depth;
+${D(`  if (vGr.x > 0.001) {
+    vec2 np = p / vGr.y;
+    offG += (vec2(vnoise(np), vnoise(np + vec2(37.2, 11.9))) - 0.5) * vGr.x * vGr.y;
+  }`)}
   vec4 tG = tap(toUV(base + offG * cpp), lod);
   vec3 col = tG.rgb;
-  // Flat interior (slope 0): every channel refracts by zero, so one tap is exact.
-  if (spread > 0.0005 && slope > 0.0) {
+  // Flat interior (slope 0): every channel refracts by zero, so one tap is exact unless the
+  // channels are shifted on purpose (chromatic shift).
+${D(`  vec2 ab = vDm.x > 0.01 ? rel * (vDm.x / max(vRect.z, vRect.w)) / cpp : vec2(0.0);
+`)}  if ((spread > 0.0005 && bendy > 0.0) ${D('|| vDm.x > 0.01')}) {
     vec3 Tr = refract(I, n, 1.0 / max(ior - spread, 1.0001));
     vec3 Tb = refract(I, n, 1.0 / (ior + spread));
-    vec2 offR = Tr.xy / max(-Tr.z, 0.2) * depth;
-    vec2 offB = Tb.xy / max(-Tb.z, 0.2) * depth;
+    vec2 offR = Tr.xy / max(-Tr.z, 0.2) * depth ${D('+ ab')};
+    vec2 offB = Tb.xy / max(-Tb.z, 0.2) * depth ${D('- ab')};
     col.r = tap(toUV(base + offR * cpp), lod).r;
     col.b = tap(toUV(base + offB * cpp), lod).b;
   }
@@ -605,24 +737,39 @@ vec4 shade(vec2 q, vec3 tc) {
   vec3 chroma = col - vec3(dot(col, W709));
   col = clamp(mix(col, tc, vTint.a) + chroma * (vTint.a * vXtra.x), 0.0, 1.0);
   col *= 1.0 - vMisc.x * (1.0 - sb);
+${D(`  if (vPx.z > 0.001) col *= 1.0 - vPx.z * smoothstep(0.25, 1.0, dot(p / hs, p / hs));
+`)}${D(`  if (vPx.y > 0.001 && slope > 0.0) {
+    // Iridescence: the rim is tinted by a rainbow that turns with the direction of the slope.
+    vec3 iri = 0.5 + 0.5 * cos(6.2831853 * (atan(g.y, g.x) * 0.15915494 + slope * 0.35 + vec3(0.0, 0.33, 0.67)));
+    col *= mix(vec3(1.0), iri / max(dot(iri, W709), 0.2), vPx.y * slope / (1.0 + slope));
+  }`)}
 
   // Fresnel reflection of a blurred environment
   float f0 = pow((ior - 1.0) / (ior + 1.0), 2.0);
-  float F = f0 + (1.0 - f0) * pow(1.0 - clamp(n.z, 0.0, 1.0), 5.0);
-  vec3 R = reflect(I, n);
-  vec2 envUv = toUV(base + R.xy * t * 2.0 * cpp);
   float envLod = min(lod + 2.5, uTexInfo.z);
-  vec3 env = slope > 0.0 ? straight(tap(envUv, envLod)) : straight(textureLod(uTex, envUv, envLod));
-  env = mix(env, vLcol.rgb, 0.5);
-  col = mix(col, env, clamp(F * vLight.y, 0.0, 1.0));
-
-  // Directional specular (key light + opposite bounce)
   vec2 ld = vec2(cos(vBlur.w), -sin(vBlur.w));
   const vec3 V = vec3(0.0, 0.0, 1.0);
   vec3 H1 = normalize(normalize(vec3(ld, 0.6)) + V);
   vec3 H2 = normalize(normalize(vec3(-ld, 0.6)) + V);
   float shin = max(vBlur.z, 1.0);
-  float sp = pow(max(dot(n, H1), 0.0), shin) + vMisc.y * pow(max(dot(n, H2), 0.0), shin);
+  vec3 env;
+  float F, sp;
+  if (bendy > 0.0) {
+    F = f0 + (1.0 - f0) * pow(1.0 - clamp(${yes('nL')}${no('n')}.z, 0.0, 1.0), 5.0);
+    vec3 R = reflect(I, ${yes('nL')}${no('n')});
+    vec2 envUv = toUV(base + R.xy * t * 2.0 * cpp);
+    env = straight(tap(envUv, envLod));
+    sp = pow(max(dot(${yes('nL')}${no('n')}, H1), 0.0), shin) + vMisc.y * pow(max(dot(${yes('nL')}${no('n')}, H2), 0.0), shin);
+  } else {
+    // Flat interior: n is (0,0,1), the reflection goes straight back, same maths without the work.
+    F = f0;
+    env = straight(textureLod(uTex, toUV(base), envLod));
+    sp = pow(max(H1.z, 0.0), shin) + vMisc.y * pow(max(H2.z, 0.0), shin);
+  }
+  env = mix(env, vLcol.rgb, 0.5);
+  col = mix(col, env, clamp(F * vLight.y, 0.0, 1.0));
+
+  // Directional specular (key light + opposite bounce)
   return vec4(col, sp);
 }
 void main() {
@@ -641,13 +788,11 @@ void main() {
   if (alpha <= 0.0) { outColor = vec4(0.0); return; }
   vec2 cpp = vRect.zw / size;
 
-  // Tint. Adaptive: its lightness follows the mean lightness under the pane (logistic around 0.5).
+  // Tint. Adaptive: its lightness follows the mean lightness under the pane (logistic around 0.5),
+  // read in the vertex stage.
   vec3 tc = vTint.rgb;
   if (vXtra.y > 0.0) {
-    float texPerCss = uTexInfo.x / uBackdrop.z;
-    float lodAvg = clamp(log2(max(min(vRect.z, vRect.w) * texPerCss, 1.0)), 0.0, uTexInfo.z);
-    float Lm = dot(straight(textureLod(uTex, toUV(vRect.xy + vRect.zw * 0.5), lodAvg)), W709);
-    float a = 1.0 / (1.0 + exp(-16.0 * (Lm - 0.42)));
+    float a = 1.0 / (1.0 + exp(-16.0 * (vLcol.w - 0.42)));
     tc = clamp(tc + (mix(0.1, 0.94, a) - dot(tc, W709)) * vXtra.y, 0.0, 1.0);
   }
 
@@ -688,9 +833,16 @@ void main() {
   float gq = 1.0 - clamp((u - inset) * cpp.x / 4.0, 0.0, 1.0);
   float glow = (1.0 - pixCdf(inset - u, hw)) * inv;
   col += (vLcol.rgb - col) * clamp(vMisc.w * 0.32 * gq * gq * glow, 0.0, 1.0);
-  col = min(col + vLcol.rgb * (vLight.x * sh.a * 0.9) + rimC * (vLight.z * rimL), vec3(1.0));
+${D(`  // Bevel relief: across the band a light line on the side that faces the light, a shadow on the other.
+  if (vDm.w > 0.001) {
+    float tb = clamp(1.0 - u / max(vShape.y * cpp.x, 1.0), 0.0, 1.0);
+    float hl = vDm.w * facing * (1.0 - tb) * tb * 2.0;
+    col = hl > 0.0 ? col + vLcol.rgb * hl * (1.0 - col) : col * (1.0 + hl);
+  }
+`)}  col = min(col + vLcol.rgb * (vLight.x * sh.a * 0.9) + rimC * (vLight.z * rimL), vec3(1.0));
   outColor = vec4(col * alpha, alpha);
 }`;
+  const PANE_FS = { plain: paneFS(no), full: paneFS(yes) };
 
   const DOWN_VS = `#version 300 es
 out vec2 vUv;
@@ -720,7 +872,7 @@ void main() {
   /* Shaders: WGSL (WebGPU path, same math)                              */
   /* ------------------------------------------------------------------ */
 
-  const PANE_WGSL = `
+  const paneWGSL = (D) => `
 struct U { atlas: vec4f, backdrop: vec4f, texInfo: vec4f };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var tex: texture_2d<f32>;
@@ -734,6 +886,13 @@ struct VOut {
   @location(0) el: vec2f,
 ${V.map((n, i) => `  @location(${i + 1}) @interpolate(flat) f${n}: vec4f,`).join('\n')}
 };
+fn sdBox(p: vec2f, b: vec2f, r: f32) -> f32 {
+  let q = abs(p) - b + r;
+  return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+const W709 = vec3f(0.2126, 0.7152, 0.0722);
+fn toUV(c: vec2f) -> vec2f { return (c - u.backdrop.xy) / u.backdrop.zw; }
+fn straight(p: vec4f) -> vec3f { return p.rgb / max(p.a, 1e-4); }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let ap = i.fAtlas.xy + i.corner * i.fAtlas.zw;
@@ -741,14 +900,36 @@ ${V.map((n, i) => `  @location(${i + 1}) @interpolate(flat) f${n}: vec4f,`).join
   let c = ap / u.atlas.xy * 2.0 - 1.0;
   o.pos = vec4f(c.x, -c.y, 0.0, 1.0);
   ${V.map((n) => `o.f${n} = i.f${n};`).join(' ')}
+  // Adaptive tint: the mean lightness under the pane, once per vertex instead of once per pixel.
+  o.fLcol.w = 0.0;
+  if (o.fXtra.y > 0.0) {
+    let texPerCss = u.texInfo.x / u.backdrop.z;
+    let lodAvg = clamp(log2(max(min(i.fRect.z, i.fRect.w) * texPerCss, 1.0)), 0.0, u.texInfo.z);
+    o.fLcol.w = dot(straight(textureSampleLevel(tex, samp, toUV(i.fRect.xy + i.fRect.zw * 0.5), lodAvg)), W709);
+  }
   return o;
 }
-fn sdBox(p: vec2f, b: vec2f, r: f32) -> f32 {
-  let q = abs(p) - b + r;
-  return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
+// Outward normal of the rounded box: see the GLSL version.
+fn outward(p: vec2f, hs: vec2f, rp: f32) -> vec2f {
+  let q = abs(p) - hs + rp;
+  if (q.x > 0.0 || q.y > 0.0) {
+    let m = max(q, vec2f(0.0));
+    let l = length(m);
+    let sg = vec2f(select(1.0, -1.0, p.x < 0.0), select(1.0, -1.0, p.y < 0.0));
+    return select(vec2f(0.0), m / l * sg, l > 1e-5);
+  }
+  if (q.x > q.y + 1e-4) { return vec2f(select(1.0, -1.0, p.x < 0.0), 0.0); }
+  if (q.y > q.x + 1e-4) { return vec2f(0.0, select(1.0, -1.0, p.y < 0.0)); }
+  return vec2f(0.0);
 }
-const W709 = vec3f(0.2126, 0.7152, 0.0722);
-fn toUV(c: vec2f) -> vec2f { return (c - u.backdrop.xy) / u.backdrop.zw; }
+${D(`fn hash2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn vnoise(p0: vec2f) -> f32 {
+  let i = floor(p0);
+  var f = fract(p0);
+  f = f * f * (vec2f(3.0) - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2f(1.0, 0.0)), f.x), mix(hash2(i + vec2f(0.0, 1.0)), hash2(i + vec2f(1.0, 1.0)), f.x), f.y);
+}`)}
+var<private> gAlpha: f32 = 1.0;
 // Backdrop sample, premultiplied as stored.
 fn tap(uv: vec2f, lod: f32) -> vec4f {
   if (lod < 0.6) { return textureSampleLevel(tex, samp, uv, lod); }
@@ -760,14 +941,6 @@ fn tap(uv: vec2f, lod: f32) -> vec4f {
 }
 // An opaque backdrop (alpha 1) comes out unchanged. A transparent one keeps its colour and hands
 // its alpha to the pane (gAlpha), so it does not turn dark and opaque over the page.
-fn straight(p: vec4f) -> vec3f { return p.rgb / max(p.a, 1e-4); }
-var<private> gAlpha: f32 = 1.0;
-fn outward(p: vec2f, hs: vec2f, rp: f32) -> vec2f {
-  let g = vec2f(sdBox(p + vec2f(0.5, 0.0), hs, rp) - sdBox(p - vec2f(0.5, 0.0), hs, rp),
-                sdBox(p + vec2f(0.0, 0.5), hs, rp) - sdBox(p - vec2f(0.0, 0.5), hs, rp));
-  let glen = length(g);
-  return select(vec2f(0.0), g / max(glen, 1e-5), glen > 1e-5);
-}
 fn sq0(z: f32) -> f32 { let m = max(z, 0.0); return m * m; }
 fn pixCdf(x0: f32, hw: vec2f) -> f32 {
   let s = hw.x + hw.y;
@@ -784,21 +957,48 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
   let rp = min(max(r, t), m0);
   let e = max(-sdBox(p, hs, rp), 0.0);
   let s = clamp(e / t, 0.0, 1.0);
-  let g = outward(p, hs, rp);
+  var g = vec2f(0.0);   // outward direction
   var slope = 0.0;
   if (s < 1.0 && v.fShape.y > 0.0) {
+    g = outward(p, hs, rp);
     let k = max(v.fShape.z, 1.0);
     let m = 1.0 - s;
     var mk1 = 1.0;
     if (k > 1.001) { mk1 = pow(m, k - 1.0); }
     slope = min(mk1 * pow(max(1.0 - mk1 * m, 1e-4), 1.0 / k - 1.0), 10.0);
+${D(`    if (v.fDm.z > 0.001) {
+      // Softened rim: the slope averaged over a stretch of the edge normal.
+      let d = v.fDm.z * t * 0.5;
+      let m1 = 1.0 - clamp(-sdBox(p + g * d, hs, rp) / t, 0.0, 1.0);
+      let m2 = 1.0 - clamp(-sdBox(p - g * d, hs, rp) / t, 0.0, 1.0);
+      slope = (1.0 - v.fDm.z * 0.5) * slope + v.fDm.z * 0.25 * (min(mk1 * pow(max(1.0 - mk1 * m1, 1e-4), 1.0 / k - 1.0), 10.0) + min(mk1 * pow(max(1.0 - mk1 * m2, 1e-4), 1.0 / k - 1.0), 10.0));
+    }`)}
   }
-  let n = normalize(vec3f(g * slope, 1.0));
+  var nb = g * slope;
+  var bendy = slope;   // what turns the surface: the bevel, or the ripples
+${D(`  var rs = 0.0;   // slope of the ripples along their direction
+  var rd = vec2f(0.0);
+  if (v.fGr.z > 0.001) {
+    // Ripples: the surface turns along their direction, so they refract and catch the light.
+    rd = vec2f(cos(v.fPx.w), sin(v.fPx.w));
+    rs = v.fGr.z * 1.6 * smoothstep(0.5, 1.0, clamp(e / (2.0 * t), 0.0, 1.0)) * cos(dot(p, rd) * 6.2831853 / v.fGr.y);
+    nb = nb + rd * rs;
+    bendy = slope + abs(rs);
+  }
+`)}  let n = normalize(vec3f(nb, 1.0));
+  var nL = n;${D(`   // Lighting sees a flatter ripple, or every crest turns into a hard glint
+  if (v.fGr.z > 0.001) { nL = normalize(vec3f(g * slope + rd * clamp(rs, -0.3, 0.3) / ((1.0 + slope) * (1.0 + slope)), 1.0)); }`)}
   let cpp = v.fRect.zw / size;
-  let css = v.fRect.xy + q * cpp;
   let ctr = v.fRect.xy + v.fRect.zw * 0.5;
-  let base = ctr + (css - ctr) / max(v.fShape.w, 0.05);
-  let depth = t * v.fOptic.x;
+  var rel = v.fRect.xy + q * cpp - ctr;
+${D(`  if (v.fDm.y > 0.001) {
+    // Bulge: magnification grows toward the edge of the pane.
+    let rn = rel / (vec2f(min(v.fRect.z, v.fRect.w)) * 0.5);
+    rel = rel * (1.0 + v.fDm.y * 0.8 * dot(rn, rn));
+  }`)}
+  var base = ctr + rel / max(v.fShape.w, 0.05);
+${D(`  if (v.fPx.x > 0.5) { base = ctr + (floor((base - ctr) / v.fPx.x + 0.5) * v.fPx.x); }   // mosaic
+`)}  let depth = t * v.fOptic.x;
   let ior = max(v.fOptic.y, 1.0001);
   let spread = v.fOptic.z * 0.12;
   let sb = smoothstep(0.0, 1.0, clamp(e / (t * max(v.fOptic.w, 0.05)), 0.0, 1.0));
@@ -807,15 +1007,23 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
   let lod = clamp(log2(max(blurCss * texPerCss, 1.0)), 0.0, u.texInfo.z);
   let I = vec3f(0.0, 0.0, -1.0);
   let Tg = refract(I, n, 1.0 / ior);
-  let offG = Tg.xy / max(-Tg.z, 0.2) * depth;
+  var offG = Tg.xy / max(-Tg.z, 0.2) * depth;
+${D(`  if (v.fGr.x > 0.001) {
+    let np = p / v.fGr.y;
+    offG = offG + (vec2f(vnoise(np), vnoise(np + vec2f(37.2, 11.9))) - vec2f(0.5)) * (v.fGr.x * v.fGr.y);
+  }`)}
   let tG = tap(toUV(base + offG * cpp), lod);
   var col = tG.rgb;
-  // Flat interior (slope 0): every channel refracts by zero, so one tap is exact.
-  if (spread > 0.0005 && slope > 0.0) {
+  // Flat interior (slope 0): every channel refracts by zero, so one tap is exact unless the
+  // channels are shifted on purpose (chromatic shift).
+${D(`  var ab = vec2f(0.0);
+  if (v.fDm.x > 0.01) { ab = rel * (v.fDm.x / max(v.fRect.z, v.fRect.w)) / cpp; }
+`)}  if ((spread > 0.0005 && bendy > 0.0) ${D('|| v.fDm.x > 0.01')}) {
     let Tr = refract(I, n, 1.0 / max(ior - spread, 1.0001));
     let Tb = refract(I, n, 1.0 / (ior + spread));
-    col = vec3f(tap(toUV(base + Tr.xy / max(-Tr.z, 0.2) * depth * cpp), lod).r, tG.g,
-                tap(toUV(base + Tb.xy / max(-Tb.z, 0.2) * depth * cpp), lod).b);
+    let offR = Tr.xy / max(-Tr.z, 0.2) * depth ${D('+ ab')};
+    let offB = Tb.xy / max(-Tb.z, 0.2) * depth ${D('- ab')};
+    col = vec3f(tap(toUV(base + offR * cpp), lod).r, tG.g, tap(toUV(base + offB * cpp), lod).b);
   }
   gAlpha = tG.a;
   col = col / max(tG.a, 1e-4);
@@ -832,21 +1040,35 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
   let chroma = col - vec3f(dot(col, W709));
   col = clamp(mix(col, tc, v.fTint.a) + chroma * (v.fTint.a * v.fXtra.x), vec3f(0.0), vec3f(1.0));
   col = col * (1.0 - v.fMisc.x * (1.0 - sb));
+${D(`  if (v.fPx.z > 0.001) { col = col * (1.0 - v.fPx.z * smoothstep(0.25, 1.0, dot(p / hs, p / hs))); }
+`)}${D(`  if (v.fPx.y > 0.001 && slope > 0.0) {
+    // Iridescence: the rim is tinted by a rainbow that turns with the direction of the slope.
+    let iri = vec3f(0.5) + vec3f(0.5) * cos(6.2831853 * (atan2(g.y, g.x) * 0.15915494 + slope * 0.35 + vec3f(0.0, 0.33, 0.67)));
+    col = col * mix(vec3f(1.0), iri / max(dot(iri, W709), 0.2), v.fPx.y * slope / (1.0 + slope));
+  }`)}
   let f0 = pow((ior - 1.0) / (ior + 1.0), 2.0);
-  let F = f0 + (1.0 - f0) * pow(1.0 - clamp(n.z, 0.0, 1.0), 5.0);
-  let R = reflect(I, n);
-  let envUv = toUV(base + R.xy * t * 2.0 * cpp);
   let envLod = min(lod + 2.5, u.texInfo.z);
-  var env: vec3f;
-  if (slope > 0.0) { env = straight(tap(envUv, envLod)); } else { env = straight(textureSampleLevel(tex, samp, envUv, envLod)); }
-  env = mix(env, v.fLcol.rgb, 0.5);
-  col = mix(col, env, clamp(F * v.fLight.y, 0.0, 1.0));
   let ld = vec2f(cos(v.fBlur.w), -sin(v.fBlur.w));
   let Vw = vec3f(0.0, 0.0, 1.0);
   let H1 = normalize(normalize(vec3f(ld, 0.6)) + Vw);
   let H2 = normalize(normalize(vec3f(-ld, 0.6)) + Vw);
   let shin = max(v.fBlur.z, 1.0);
-  let sp = pow(max(dot(n, H1), 0.0), shin) + v.fMisc.y * pow(max(dot(n, H2), 0.0), shin);
+  var env: vec3f;
+  var F: f32;
+  var sp: f32;
+  if (bendy > 0.0) {
+    F = f0 + (1.0 - f0) * pow(1.0 - clamp(${yes('nL')}${no('n')}.z, 0.0, 1.0), 5.0);
+    let R = reflect(I, ${yes('nL')}${no('n')});
+    env = straight(tap(toUV(base + R.xy * t * 2.0 * cpp), envLod));
+    sp = pow(max(dot(${yes('nL')}${no('n')}, H1), 0.0), shin) + v.fMisc.y * pow(max(dot(${yes('nL')}${no('n')}, H2), 0.0), shin);
+  } else {
+    // Flat interior: n is (0,0,1), the reflection goes straight back, same maths without the work.
+    F = f0;
+    env = straight(textureSampleLevel(tex, samp, toUV(base), envLod));
+    sp = pow(max(H1.z, 0.0), shin) + v.fMisc.y * pow(max(H2.z, 0.0), shin);
+  }
+  env = mix(env, v.fLcol.rgb, 0.5);
+  col = mix(col, env, clamp(F * v.fLight.y, 0.0, 1.0));
   return vec4f(col, sp);
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
@@ -866,10 +1088,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
   let cpp = v.fRect.zw / size;
   var tc = v.fTint.rgb;
   if (v.fXtra.y > 0.0) {
-    let texPerCss = u.texInfo.x / u.backdrop.z;
-    let lodAvg = clamp(log2(max(min(v.fRect.z, v.fRect.w) * texPerCss, 1.0)), 0.0, u.texInfo.z);
-    let Lm = dot(straight(textureSampleLevel(tex, samp, toUV(v.fRect.xy + v.fRect.zw * 0.5), lodAvg)), W709);
-    let a = 1.0 / (1.0 + exp(-16.0 * (Lm - 0.42)));
+    let a = 1.0 / (1.0 + exp(-16.0 * (v.fLcol.w - 0.42)));
     tc = clamp(tc + (mix(0.1, 0.94, a) - dot(tc, W709)) * v.fXtra.y, vec3f(0.0), vec3f(1.0));
   }
   let lineW = max(1.0, 1.0 / cpp.x);
@@ -901,9 +1120,16 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
   let gq = 1.0 - clamp((ui - inset) * cpp.x / 4.0, 0.0, 1.0);
   let glow = (1.0 - pixCdf(inset - ui, hw)) * inv;
   col = col + (v.fLcol.rgb - col) * clamp(v.fMisc.w * 0.32 * gq * gq * glow, 0.0, 1.0);
-  col = min(col + v.fLcol.rgb * (v.fLight.x * sh.a * 0.9) + rimC * (v.fLight.z * rimL), vec3f(1.0));
+${D(`  // Bevel relief: see the GLSL version.
+  if (v.fDm.w > 0.001) {
+    let tb = clamp(1.0 - ui / max(v.fShape.y * cpp.x, 1.0), 0.0, 1.0);
+    let hl = v.fDm.w * facing * (1.0 - tb) * tb * 2.0;
+    col = select(col * (1.0 + hl), col + v.fLcol.rgb * hl * (1.0 - col), hl > 0.0);
+  }
+`)}  col = min(col + v.fLcol.rgb * (v.fLight.x * sh.a * 0.9) + rimC * (v.fLight.z * rimL), vec3f(1.0));
   return vec4f(col * alpha, alpha);
 }`;
+  const PANE_WGSL = { plain: paneWGSL(no), full: paneWGSL(yes) };
 
   const DOWN_WGSL = `
 @group(0) @binding(0) var src: texture_2d<f32>;
@@ -979,14 +1205,9 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
         }
       } catch (e) { this.gpuName = ''; }
 
-      this.pane = program(gl, PANE_VS, PANE_FS);
+      this.pane = {};   // 'plain' | 'full' -> program (see paneProgram())
       this.down = program(gl, DOWN_VS, DOWN_FS);
-      this.uPane = {
-        atlas: gl.getUniformLocation(this.pane, 'uAtlasSize'),
-        tex: gl.getUniformLocation(this.pane, 'uTex'),
-        backdrop: gl.getUniformLocation(this.pane, 'uBackdrop'),
-        texInfo: gl.getUniformLocation(this.pane, 'uTexInfo'),
-      };
+      this.paneProgram('plain');
       this.uDownSrc = gl.getUniformLocation(this.down, 'uSrc');
 
       this.vao = gl.createVertexArray();
@@ -1012,6 +1233,23 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
 
       this._onLost = (e) => { e.preventDefault(); if (!this.disposed) engine._onLost(this, 'webgl context lost'); };
       canvas.addEventListener('webglcontextlost', this._onLost);
+    }
+
+    // The full variant (distortion options) is compiled when a pane first needs it.
+    paneProgram(kind) {
+      const p = this.pane[kind];
+      if (p) return p;
+      const gl = this.gl, prog = program(gl, PANE_VS, PANE_FS[kind]);
+      this.pane[kind] = {
+        prog,
+        u: {
+          atlas: gl.getUniformLocation(prog, 'uAtlasSize'),
+          tex: gl.getUniformLocation(prog, 'uTex'),
+          backdrop: gl.getUniformLocation(prog, 'uBackdrop'),
+          texInfo: gl.getUniformLocation(prog, 'uTexInfo'),
+        },
+      };
+      return this.pane[kind];
     }
 
     _alloc(w, h) {
@@ -1090,15 +1328,16 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       if (c.height !== ah) c.height = ah;
     }
 
-    render(data, count, aw, ah, u) {
+    render(data, count, aw, ah, u, distort) {
       const gl = this.gl;
+      const pane = this.paneProgram(distort ? 'full' : 'plain'), uP = pane.u;
       this.resize(aw, ah);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, aw, ah);
       gl.disable(gl.BLEND);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.useProgram(this.pane);
+      gl.useProgram(pane.prog);
       gl.bindVertexArray(this.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
       const view = data.subarray(0, count * FLOATS);
@@ -1109,10 +1348,10 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, view);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      gl.uniform1i(this.uPane.tex, 0);
-      gl.uniform2f(this.uPane.atlas, aw, ah);
-      gl.uniform4f(this.uPane.backdrop, u.bx, u.by, u.bw, u.bh);
-      gl.uniform4f(this.uPane.texInfo, this.texW, this.texH, this.levels - 1, 0);
+      gl.uniform1i(uP.tex, 0);
+      gl.uniform2f(uP.atlas, aw, ah);
+      gl.uniform4f(uP.backdrop, u.bx, u.by, u.bw, u.bh);
+      gl.uniform4f(uP.texInfo, this.texW, this.texH, this.levels - 1, 0);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);   // one draw call for all panes
       gl.bindVertexArray(null);
       this.drawCalls += 1;
@@ -1169,22 +1408,20 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
         magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear',
         addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge',
       });
-      const paneModule = device.createShaderModule({ code: PANE_WGSL });
       const downModule = device.createShaderModule({ code: DOWN_WGSL });
       const attrs = [];
       for (let i = 0; i < ATTRS.length; i++) attrs.push({ shaderLocation: 1 + i, offset: i * 16, format: 'float32x4' });
-      this.panePipe = device.createRenderPipeline({
-        layout: 'auto',
-        vertex: {
-          module: paneModule, entryPoint: 'vs',
-          buffers: [
-            { arrayStride: 8, stepMode: 'vertex', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] },
-            { arrayStride: STRIDE, stepMode: 'instance', attributes: attrs },
-          ],
-        },
-        fragment: { module: paneModule, entryPoint: 'fs', targets: [{ format: this.format }] },
-        primitive: { topology: 'triangle-strip' },
-      });
+      const stage = global.GPUShaderStage.VERTEX | global.GPUShaderStage.FRAGMENT;
+      // One layout for both variants of the pane shader: a bind group made for one fits the other.
+      this.paneBgl = device.createBindGroupLayout({ entries: [
+        { binding: 0, visibility: stage, buffer: {} },
+        { binding: 1, visibility: stage, texture: {} },
+        { binding: 2, visibility: stage, sampler: {} },
+      ] });
+      this.paneLayout = device.createPipelineLayout({ bindGroupLayouts: [this.paneBgl] });
+      this.attrs = attrs;
+      this.panePipe = {};   // 'plain' | 'full' -> pipeline (see panePipeline())
+      this.panePipeline('plain');
       this.downPipe = device.createRenderPipeline({
         layout: 'auto',
         vertex: { module: downModule, entryPoint: 'vs' },
@@ -1201,6 +1438,26 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       device.lost.then((info) => { if (!this.disposed) engine._onLost(this, 'webgpu device lost: ' + (info && info.message)); });
     }
 
+    // The full variant (distortion options) is built when a pane first needs it.
+    panePipeline(kind) {
+      const p = this.panePipe[kind];
+      if (p) return p;
+      const device = this.device;
+      const module = device.createShaderModule({ code: PANE_WGSL[kind] });
+      return (this.panePipe[kind] = device.createRenderPipeline({
+        layout: this.paneLayout,
+        vertex: {
+          module, entryPoint: 'vs',
+          buffers: [
+            { arrayStride: 8, stepMode: 'vertex', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] },
+            { arrayStride: STRIDE, stepMode: 'instance', attributes: this.attrs },
+          ],
+        },
+        fragment: { module, entryPoint: 'fs', targets: [{ format: this.format }] },
+        primitive: { topology: 'triangle-strip' },
+      }));
+    }
+
     _alloc(w, h) {
       const device = this.device, T = this.T;
       if (this.tex) this.tex.destroy();
@@ -1211,7 +1468,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       });
       this.texW = w; this.texH = h; this.levels = levels;
       this.paneBind = device.createBindGroup({
-        layout: this.panePipe.getBindGroupLayout(0),
+        layout: this.paneBgl,
         entries: [
           { binding: 0, resource: { buffer: this.ubo } },
           { binding: 1, resource: this.tex.createView() },
@@ -1275,7 +1532,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       if (c.height !== ah) c.height = ah;
     }
 
-    render(data, count, aw, ah, u) {
+    render(data, count, aw, ah, u, distort) {
       const device = this.device;
       this.resize(aw, ah);
       const bytes = count * STRIDE;
@@ -1294,7 +1551,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       const pass = enc.beginRenderPass({
         colorAttachments: [{ view: this.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
       });
-      pass.setPipeline(this.panePipe);
+      pass.setPipeline(this.panePipeline(distort ? 'full' : 'plain'));
       pass.setBindGroup(0, this.paneBind);
       pass.setVertexBuffer(0, this.quad);
       pass.setVertexBuffer(1, this.inst);
@@ -1774,7 +2031,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       const D = this.data;
       let count = 0;
       for (const inst of placed) inst._write(D, count++ * FLOATS);
-      be.render(D, count, this.atlasW, this.atlasH, { bx: br.x, by: br.y, bw: br.w, bh: br.h });
+      be.render(D, count, this.atlasW, this.atlasH, { bx: br.x, by: br.y, bw: br.w, bh: br.h }, placed.some((i) => i._distort));
 
       // 5. Distribute: copy each pane 1:1 into its element's layer canvas.
       this._distribute(be, placed, usedW, usedH);
@@ -1867,7 +2124,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       if (el.__refractgl) el.__refractgl.dispose();
       this.el = el;
       this.opts = fullOptions(options);
-      this._P = new Float32Array(36);
+      this._P = new Float32Array(48);
       this._tweens = [];
       this.disposed = false;
       this._attach();
@@ -1931,7 +2188,11 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       P[20] = o.innerShadow; P[21] = o.bounce; P[22] = o.opacity; P[23] = o.edgeGlow;
       P[24] = tint[0]; P[25] = tint[1]; P[26] = tint[2]; P[27] = tint[3];
       P[28] = lc[0]; P[29] = lc[1]; P[30] = lc[2]; P[31] = 1;
+      this._distort = DISTORT_KEYS.some((k) => Math.abs(o[k]) > 1e-3);
       P[32] = o.vibrancy; P[33] = o.adaptive; P[34] = o.edgeLine; P[35] = o.rimFocus;
+      P[36] = o.aberration; P[37] = o.dome; P[38] = o.soften; P[39] = o.relief;
+      P[40] = o.grain; P[41] = o.grainScale; P[42] = o.ripple; P[43] = o.rippleScale;
+      P[44] = o.pixelate; P[45] = o.iridescence; P[46] = o.vignette; P[47] = o.rippleAngle * DEG;
     }
 
     _layout(fbS) {
@@ -2038,7 +2299,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       D[o + 8] = r.left; D[o + 9] = r.top; D[o + 10] = r.width; D[o + 11] = r.height;
       D[o + 12] = this._radius * k;
       D[o + 13] = P[1] * k;
-      for (let i = 2; i < 36; i++) D[o + 12 + i] = P[i];
+      for (let i = 2; i < 48; i++) D[o + 12 + i] = P[i];
     }
 
     _blit(src) {
