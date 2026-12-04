@@ -27,6 +27,8 @@
   const UA = (global.navigator && navigator.userAgent) || '';
   // Gecko snapshots (reads back) the whole WebGL drawing buffer on every drawImage() call.
   const IS_GECKO = /\bGecko\/\d/.test(UA) && !/like Gecko/i.test(UA);
+  // Chromium names itself without a user-agent string to read (Firefox and Safari have no such object).
+  const IS_CHROMIUM = !!(global.navigator && navigator.userAgentData);
 
   /* ------------------------------------------------------------------ */
   /* Option schema: single source of truth for defaults, validation, UI  */
@@ -209,6 +211,11 @@
   const FLOATS = ATTRS.length * 4;  // 48 floats per pane instance
   const STRIDE = FLOATS * 4;        // bytes
   const VIS_OPTS = { opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true };
+  const BLEED_FRAMES = 6;     // frames of movement drawn ahead of a pane at the viewport edge (see RefractGL#_bleed)
+  const BLEED_MAX = 800;      // CSS px per side
+  const IDLE_POLL_MS = 250;   // asleep: look for a change this often
+  const SETTLE_MS = 400;      // after the last change, render every frame this long before sleeping
+  const VIDEO_SILENT_MS = 500; // a playing video with no new frame for this long is uploaded every frame again (see Engine#_followVideo)
 
   /* ------------------------------------------------------------------ */
   /* CSS (layout of the layer canvas only)                               */
@@ -500,14 +507,19 @@ float sdBox(vec2 p, vec2 b, float r) {
 }
 const vec3 W709 = vec3(0.2126, 0.7152, 0.0722);
 vec2 toUV(vec2 css) { return (css - uBackdrop.xy) / uBackdrop.zw; }
-vec3 tap(vec2 uv, float lod) {
-  if (lod < 0.6) return textureLod(uTex, uv, lod).rgb;
+// Backdrop sample, premultiplied as stored.
+vec4 tap(vec2 uv, float lod) {
+  if (lod < 0.6) return textureLod(uTex, uv, lod);
   vec2 o = exp2(lod) / uTexInfo.xy;
   vec2 a = o * vec2(0.75, 0.25);
   vec2 b = o * vec2(-0.25, 0.75);
-  return 0.25 * (textureLod(uTex, uv + a, lod).rgb + textureLod(uTex, uv - a, lod).rgb
-               + textureLod(uTex, uv + b, lod).rgb + textureLod(uTex, uv - b, lod).rgb);
+  return 0.25 * (textureLod(uTex, uv + a, lod) + textureLod(uTex, uv - a, lod)
+               + textureLod(uTex, uv + b, lod) + textureLod(uTex, uv - b, lod));
 }
+// An opaque backdrop (alpha 1) comes out unchanged. A transparent one keeps its colour and hands
+// its alpha to the pane (gAlpha), so it does not turn dark and opaque over the page.
+vec3 straight(vec4 p) { return p.rgb / max(p.a, 1e-4); }
+float gAlpha = 1.0;
 vec2 outward(vec2 p, vec2 hs, float rp) {
   vec2 g = vec2(sdBox(p + vec2(0.5, 0.0), hs, rp) - sdBox(p - vec2(0.5, 0.0), hs, rp),
                 sdBox(p + vec2(0.0, 0.5), hs, rp) - sdBox(p - vec2(0.0, 0.5), hs, rp));
@@ -565,7 +577,8 @@ vec4 shade(vec2 q, vec3 tc) {
   const vec3 I = vec3(0.0, 0.0, -1.0);
   vec3 Tg = refract(I, n, 1.0 / ior);
   vec2 offG = Tg.xy / max(-Tg.z, 0.2) * depth;
-  vec3 col;
+  vec4 tG = tap(toUV(base + offG * cpp), lod);
+  vec3 col = tG.rgb;
   // Flat interior (slope 0): every channel refracts by zero, so one tap is exact.
   if (spread > 0.0005 && slope > 0.0) {
     vec3 Tr = refract(I, n, 1.0 / max(ior - spread, 1.0001));
@@ -573,11 +586,10 @@ vec4 shade(vec2 q, vec3 tc) {
     vec2 offR = Tr.xy / max(-Tr.z, 0.2) * depth;
     vec2 offB = Tb.xy / max(-Tb.z, 0.2) * depth;
     col.r = tap(toUV(base + offR * cpp), lod).r;
-    col.g = tap(toUV(base + offG * cpp), lod).g;
     col.b = tap(toUV(base + offB * cpp), lod).b;
-  } else {
-    col = tap(toUV(base + offG * cpp), lod);
   }
+  gAlpha = tG.a;
+  col /= max(tG.a, 1e-4);
 
   // Colour: saturation, hue, contrast, brightness, tint, inner shadow
   float luma = dot(col, W709);
@@ -600,7 +612,7 @@ vec4 shade(vec2 q, vec3 tc) {
   vec3 R = reflect(I, n);
   vec2 envUv = toUV(base + R.xy * t * 2.0 * cpp);
   float envLod = min(lod + 2.5, uTexInfo.z);
-  vec3 env = slope > 0.0 ? tap(envUv, envLod) : textureLod(uTex, envUv, envLod).rgb;
+  vec3 env = slope > 0.0 ? straight(tap(envUv, envLod)) : straight(textureLod(uTex, envUv, envLod));
   env = mix(env, vLcol.rgb, 0.5);
   col = mix(col, env, clamp(F * vLight.y, 0.0, 1.0));
 
@@ -634,7 +646,7 @@ void main() {
   if (vXtra.y > 0.0) {
     float texPerCss = uTexInfo.x / uBackdrop.z;
     float lodAvg = clamp(log2(max(min(vRect.z, vRect.w) * texPerCss, 1.0)), 0.0, uTexInfo.z);
-    float Lm = dot(textureLod(uTex, toUV(vRect.xy + vRect.zw * 0.5), lodAvg).rgb, W709);
+    float Lm = dot(straight(textureLod(uTex, toUV(vRect.xy + vRect.zw * 0.5), lodAvg)), W709);
     float a = 1.0 / (1.0 + exp(-16.0 * (Lm - 0.42)));
     tc = clamp(tc + (mix(0.1, 0.94, a) - dot(tc, W709)) * vXtra.y, 0.0, 1.0);
   }
@@ -657,6 +669,7 @@ void main() {
   } else {
     sh = shade(vEl, tc);
   }
+  alpha *= gAlpha;   // set by the last shade(): the backdrop's alpha under this pixel
   vec3 col = sh.rgb;
 
   // Lines along the edge use the same pixel coverage: the share of the glass part of this pixel they
@@ -736,14 +749,19 @@ fn sdBox(p: vec2f, b: vec2f, r: f32) -> f32 {
 }
 const W709 = vec3f(0.2126, 0.7152, 0.0722);
 fn toUV(c: vec2f) -> vec2f { return (c - u.backdrop.xy) / u.backdrop.zw; }
-fn tap(uv: vec2f, lod: f32) -> vec3f {
-  if (lod < 0.6) { return textureSampleLevel(tex, samp, uv, lod).rgb; }
+// Backdrop sample, premultiplied as stored.
+fn tap(uv: vec2f, lod: f32) -> vec4f {
+  if (lod < 0.6) { return textureSampleLevel(tex, samp, uv, lod); }
   let o = exp2(lod) / u.texInfo.xy;
   let a = o * vec2f(0.75, 0.25);
   let b = o * vec2f(-0.25, 0.75);
-  return 0.25 * (textureSampleLevel(tex, samp, uv + a, lod).rgb + textureSampleLevel(tex, samp, uv - a, lod).rgb
-               + textureSampleLevel(tex, samp, uv + b, lod).rgb + textureSampleLevel(tex, samp, uv - b, lod).rgb);
+  return 0.25 * (textureSampleLevel(tex, samp, uv + a, lod) + textureSampleLevel(tex, samp, uv - a, lod)
+               + textureSampleLevel(tex, samp, uv + b, lod) + textureSampleLevel(tex, samp, uv - b, lod));
 }
+// An opaque backdrop (alpha 1) comes out unchanged. A transparent one keeps its colour and hands
+// its alpha to the pane (gAlpha), so it does not turn dark and opaque over the page.
+fn straight(p: vec4f) -> vec3f { return p.rgb / max(p.a, 1e-4); }
+var<private> gAlpha: f32 = 1.0;
 fn outward(p: vec2f, hs: vec2f, rp: f32) -> vec2f {
   let g = vec2f(sdBox(p + vec2f(0.5, 0.0), hs, rp) - sdBox(p - vec2f(0.5, 0.0), hs, rp),
                 sdBox(p + vec2f(0.0, 0.5), hs, rp) - sdBox(p - vec2f(0.0, 0.5), hs, rp));
@@ -790,16 +808,17 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
   let I = vec3f(0.0, 0.0, -1.0);
   let Tg = refract(I, n, 1.0 / ior);
   let offG = Tg.xy / max(-Tg.z, 0.2) * depth;
-  var col: vec3f;
+  let tG = tap(toUV(base + offG * cpp), lod);
+  var col = tG.rgb;
+  // Flat interior (slope 0): every channel refracts by zero, so one tap is exact.
   if (spread > 0.0005 && slope > 0.0) {
     let Tr = refract(I, n, 1.0 / max(ior - spread, 1.0001));
     let Tb = refract(I, n, 1.0 / (ior + spread));
-    col = vec3f(tap(toUV(base + Tr.xy / max(-Tr.z, 0.2) * depth * cpp), lod).r,
-                tap(toUV(base + offG * cpp), lod).g,
+    col = vec3f(tap(toUV(base + Tr.xy / max(-Tr.z, 0.2) * depth * cpp), lod).r, tG.g,
                 tap(toUV(base + Tb.xy / max(-Tb.z, 0.2) * depth * cpp), lod).b);
-  } else {
-    col = tap(toUV(base + offG * cpp), lod);
   }
+  gAlpha = tG.a;
+  col = col / max(tG.a, 1e-4);
   let luma = dot(col, W709);
   col = mix(vec3f(luma), col, v.fColor.x);
   if (abs(v.fColor.w) > 1e-4) {
@@ -819,7 +838,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
   let envUv = toUV(base + R.xy * t * 2.0 * cpp);
   let envLod = min(lod + 2.5, u.texInfo.z);
   var env: vec3f;
-  if (slope > 0.0) { env = tap(envUv, envLod); } else { env = textureSampleLevel(tex, samp, envUv, envLod).rgb; }
+  if (slope > 0.0) { env = straight(tap(envUv, envLod)); } else { env = straight(textureSampleLevel(tex, samp, envUv, envLod)); }
   env = mix(env, v.fLcol.rgb, 0.5);
   col = mix(col, env, clamp(F * v.fLight.y, 0.0, 1.0));
   let ld = vec2f(cos(v.fBlur.w), -sin(v.fBlur.w));
@@ -842,14 +861,14 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
   let gE = outward(p, hs, r);
   let hw = max(abs(gE) * 0.5, vec2f(0.005));
   let cov = pixCdf(ui, hw);
-  let alpha = cov * v.fMisc.z;
+  var alpha = cov * v.fMisc.z;
   if (alpha <= 0.0) { return vec4f(0.0); }
   let cpp = v.fRect.zw / size;
   var tc = v.fTint.rgb;
   if (v.fXtra.y > 0.0) {
     let texPerCss = u.texInfo.x / u.backdrop.z;
     let lodAvg = clamp(log2(max(min(v.fRect.z, v.fRect.w) * texPerCss, 1.0)), 0.0, u.texInfo.z);
-    let Lm = dot(textureSampleLevel(tex, samp, toUV(v.fRect.xy + v.fRect.zw * 0.5), lodAvg).rgb, W709);
+    let Lm = dot(straight(textureSampleLevel(tex, samp, toUV(v.fRect.xy + v.fRect.zw * 0.5), lodAvg)), W709);
     let a = 1.0 / (1.0 + exp(-16.0 * (Lm - 0.42)));
     tc = clamp(tc + (mix(0.1, 0.94, a) - dot(tc, W709)) * v.fXtra.y, vec3f(0.0), vec3f(1.0));
   }
@@ -869,6 +888,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
   } else {
     sh = shade(v, v.el, tc);
   }
+  alpha = alpha * gAlpha;   // set by the last shade(): the backdrop's alpha under this pixel
   var col = sh.rgb;
   let c0 = pixCdf(-ui, hw);
   let inv = 1.0 / max(cov, 1e-3);
@@ -1313,6 +1333,9 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       this.fbScale = 0;
       this.started = false;
       this.rafId = 0;
+      this.sleeping = false;        // no frame is scheduled; a poll or an event wakes the loop (see schedule())
+      this.pollTimer = 0;
+      this.settleUntil = 0;         // keep rendering every frame until this time
       this.restarts = 0;             // failed starts in a row; see _restart()
       this.backendSince = 0;         // when the current (or last) backend started, ms
       this.restartTimer = 0;
@@ -1322,7 +1345,8 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       this.stage = null;
       this.autoComp = IS_GECKO ? 'staging' : 'direct';
       this.compProbe = { n: 0, ema: 0 };
-      this.bd = { source: null, rect: 'element', dynamic: 'auto', dirty: true, version: 0, warned: false, tmp: null, cs: null };
+      this.bd = { source: null, rect: 'element', dynamic: 'auto', dirty: true, version: 0, warned: false, tmp: null, cs: null,
+        frameSrc: null, frameChain: null, frameCount: -1, frameSince: -1, frameTick: 0, frameReported: false, frameAt: 0 };   // the video followed frame by frame (see _followVideo)
       this.fps = { start: 0, last: 0, frames: 0 };
       this.stats = { fps: 0, cpuMs: 0, rendered: 0, drawCalls: 0, uploads: 0, partialUploads: 0, readPixels: 0 };
       this._frame = this._frame.bind(this);
@@ -1335,13 +1359,57 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       global.addEventListener('resize', () => {
         for (const i of this.instances) i._sizeDirty = true;
         this.bd.cs = null;   // re-read the backdrop's padding and object-fit (media queries may change them)
+        this.schedule();
       });
+      // Whatever can move or resize a pane wakes the loop. A DOM change only asks for one look:
+      // listeners to a 'stats' event write to the page too, and a wake on that would never let it sleep.
+      // What leaves no trace at all (a script setting transforms in its own loop) is caught by the poll.
+      const wake = () => this.schedule();
+      global.addEventListener('scroll', wake, { capture: true, passive: true });
+      document.addEventListener('transitionrun', wake, true);
+      document.addEventListener('animationstart', wake, true);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) this.schedule(); });
+      if (document.fonts) document.fonts.addEventListener('loadingdone', wake);
+      if (global.MutationObserver) new MutationObserver(() => this.poke()).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
       this.start(CONFIG.backend);
       this.schedule();
     }
 
+    /** Wake: render at once, and keep rendering every frame for a while in case more follows. */
     schedule() {
-      if (!this.rafId && CONFIG.autoRender && this.started) this.rafId = global.requestAnimationFrame(this._frame);
+      if (!CONFIG.autoRender || !this.started) return;
+      clearTimeout(this.pollTimer);
+      this.pollTimer = 0;
+      this.sleeping = false;
+      this.settleUntil = Math.max(this.settleUntil, now() + SETTLE_MS);
+      this.requestFrame();
+    }
+
+    // One callback at a time: render() can call schedule() (a tween step, a hook), and that request
+    // must not be doubled by the one at the end of a frame. Two callbacks a frame double every
+    // frame of a tween and swamp the page.
+    requestFrame() {
+      if (!this.rafId) this.rafId = global.requestAnimationFrame(this._frame);
+    }
+
+    /** One look while asleep (a DOM change or the poll). The frame sleeps again unless it drew something. */
+    poke() {
+      if (!CONFIG.autoRender || !this.started || document.hidden) return;
+      this.requestFrame();
+    }
+
+    /** Asleep: no frames until an event or the poll (IDLE_POLL_MS) asks for one. */
+    sleep() {
+      if (!this.sleeping) {
+        this.sleeping = true;
+        this.stats.fps = 0;
+        this.emit('stats', this.getStats());
+      }
+      if (this.pollTimer || !this.instances.length) return;
+      this.pollTimer = setTimeout(() => {
+        this.pollTimer = 0;
+        this.poke();
+      }, IDLE_POLL_MS);
     }
 
     on(type, fn) {
@@ -1357,7 +1425,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
 
     add(inst) { this.instances.push(inst); this.schedule(); }
     remove(inst) { const k = this.instances.indexOf(inst); if (k >= 0) this.instances.splice(k, 1); }
-    markAll() { for (const i of this.instances) i._dirty = true; }
+    markAll() { for (const i of this.instances) i._dirty = true; this.schedule(); }
 
     compositor() {
       const c = CONFIG.compositor;
@@ -1468,13 +1536,32 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
 
     _frame(t) {
       this.rafId = 0;
-      this.schedule();
       this.render(t);
+      // A frame drawn on a look while asleep is a change no event reported: wake up.
+      if (this.sleeping && this.stats.rendered) this.sleeping = false;
+      if (this.active(t)) this.requestFrame();
+      else if (!this.rafId) this.sleep();   // render() may already have asked for the next frame
+    }
+
+    // True while a frame may still change on its own: a hook paints, a tween or an animation runs,
+    // a live backdrop has new frames, or something changed a moment ago (the last layout step of
+    // a transition, a smooth scroll, an image that arrives) and no event reports it.
+    active(t) {
+      if (this.hooks.size || t < this.settleUntil) return true;
+      const bd = this.bd;
+      if (bd.source && (bd.dynamic === 'auto' ? isLiveSource(bd.source) : bd.dynamic)) return true;
+      for (const i of this.instances) if (i._tweens.length) return true;
+      if (document.getAnimations && document.getAnimations().some((a) => a.playState === 'running')) {
+        this.sleeping = false;
+        this.settleUntil = t + SETTLE_MS;
+        return true;
+      }
+      return false;
     }
 
     render(t) {
       if (t === undefined) t = now();
-      this._tickFps(t);
+      if (!this.sleeping) this._tickFps(t);
       for (const h of this.hooks) {
         try { h(t); } catch (e) { console.error('[RefractGL] onBeforeFrame hook failed', e); }
       }
@@ -1518,6 +1605,43 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
         w: Math.max(f[2] * kx, 1),
         h: Math.max(f[3] * ky, 1),
       };
+    }
+
+    // The events of the video wake the loop, asleep at rest, and mark a finished seek as a change.
+    // In Chromium the video is then uploaded once per frame instead of once per rAF: at 60 Hz with a
+    // 30 fps video that is half the uploads, and half the redraws of every pane above it. The browser's
+    // frame counter says a frame was decoded, requestVideoFrameCallback (run before rAF) that it is on
+    // screen, so ready to upload. Left out, uploaded every frame as before:
+    // - Firefox: it reports only part of the frames (73 of 90 in a test), and a frame gets to the page
+    //   up to 37 ms after its counter moved, so either signal now and then uploads the frame before;
+    // - a video that is not on screen (display: none, or outside the viewport): not composited, its
+    //   frame lags both signals;
+    // - other engines: not measured.
+    _followVideo() {
+      const bd = this.bd, src = bd.source;
+      bd.frameSrc = null;   // the video followed frame by frame (null: upload on every frame, as before)
+      bd.frameCount = -1;
+      bd.frameSince = -1;
+      bd.frameAt = 0;
+      if (!src) return;
+      if (!src.__rglEvents) {
+        src.__rglEvents = true;   // listened to once per element
+        const changed = () => { if (bd.source === src) { bd.dirty = true; this.schedule(); } };
+        src.addEventListener('loadeddata', changed);
+        src.addEventListener('seeked', changed);
+        src.addEventListener('playing', () => { if (bd.source === src) this.schedule(); });
+      }
+      if (!IS_CHROMIUM || bd.dynamic === false || typeof src.getVideoPlaybackQuality !== 'function') return;
+      bd.frameSrc = src;
+      if (bd.frameChain !== src && typeof src.requestVideoFrameCallback === 'function') {
+        bd.frameChain = src;
+        const arm = () => src.requestVideoFrameCallback(() => {
+          if (bd.source !== src) { if (bd.frameChain === src) bd.frameChain = null; return; }   // ends here: set as backdrop again, it starts a new one
+          bd.frameReported = true;
+          arm();
+        });
+        arm();
+      }
     }
 
     _uploadBackdrop(be) {
@@ -1577,11 +1701,29 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       // 1. Backdrop: one upload + one mip pyramid shared by every pane.
       const bd = this.bd;
       if (bd.source) {
-        const dyn = bd.dynamic === 'auto' ? isLiveSource(bd.source) : !!bd.dynamic;
-        const [sw, sh] = sourceSize(bd.source);
+        const source = bd.source;
+        const dyn = bd.dynamic === 'auto' ? isLiveSource(source) : !!bd.dynamic;
+        const [sw, sh] = sourceSize(source);
         if (sw !== bd.srcW || sh !== bd.srcH) { bd.srcW = sw; bd.srcH = sh; bd.dirty = true; bd.dirtyRect = null; }  // resized canvas
         if (dyn) bd.dirtyRect = null;
-        if (dyn || bd.dirty) this._uploadBackdrop(be);
+        // A video not on screen (display: none, or outside the viewport) is not composited, and the frame it serves lags both signals.
+        const box = bd.frameSrc === source ? source.getBoundingClientRect() : null;
+        const followed = !!box && !(source.checkVisibility && !source.checkVisibility()) && box.right > 0 && box.bottom > 0 && box.left < vw && box.top < vh;
+        let fresh = dyn && !followed;   // a video followed frame by frame waits for its next frame
+        if (followed) {   // see _followVideo: once per frame, paused or playing
+          const n = source.getVideoPlaybackQuality().totalVideoFrames, tick = ++bd.frameTick;
+          if (source.seeking) { bd.frameCount = n; bd.frameSince = -1; bd.frameReported = false; }   // the decoder counts the frames it passes on the way; the last one comes with the seeked event
+          else {
+            if (n !== bd.frameCount && bd.frameSince < 0) bd.frameSince = tick;   // a frame decoded since the last upload
+            // Reported in this tick: it is on screen, upload now. Not reported: a tick later anyway, the
+            // report may be late or lost (a busy main thread merges them).
+            if (bd.frameSince >= 0 && (bd.frameReported || tick > bd.frameSince)) { fresh = true; bd.frameCount = n; bd.frameSince = -1; }
+            bd.frameReported = false;
+            if (fresh) bd.frameAt = now();
+            else if (dyn && now() - bd.frameAt >= VIDEO_SILENT_MS) fresh = true;   // a stall, or frames this browser does not count
+          }
+        }
+        if (fresh || bd.dirty) this._uploadBackdrop(be);
       } else if (bd.dirty) {
         be.placeholder();
         bd.dirty = false;
@@ -1593,7 +1735,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       // 2. Collect visible panes whose input changed.
       const list = [];
       for (const inst of this.instances) {
-        const st = inst._measure(vw, vh, fbS);
+        const st = inst._measure(vw, vh, fbS, be.maxSize);
         if (!st) continue;
         const key = st.key + '|' + bdKey;
         if (!inst._dirty && key === inst._key) continue;
@@ -1602,6 +1744,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
         list.push(inst);
       }
       this.stats.rendered = list.length;
+      if (list.length) this.settleUntil = now() + SETTLE_MS;
       if (!list.length) { this.stats.drawCalls = be.drawCalls; return; }
 
       // 3. Shelf-pack the dirty panes into a tight shared atlas (small readback, no overlap).
@@ -1706,6 +1849,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
   }
 
   const engine = new Engine();
+  let support = null;   // RefractGL.isSupported(), probed once
 
   /* ------------------------------------------------------------------ */
   /* Public class                                                        */
@@ -1750,8 +1894,9 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       this._dirty = true;
       this._sizeDirty = true;
       this._version = 0;
+      this._vel = null;
       this._cw = 1; this._ch = 1; this._ow = 1; this._oh = 1; this._radius = 0;
-      this._ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { this._sizeDirty = true; }) : null;
+      this._ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { this._sizeDirty = true; engine.schedule(); }) : null;
       if (this._ro) this._ro.observe(el);
       engine.add(this);
     }
@@ -1825,18 +1970,38 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       this._version++;
     }
 
-    _measure(vw, vh, fbS) {
+    /**
+     * How far (CSS px) to draw past each viewport edge. A layer canvas reaches the screen a few
+     * frames after it was drawn: while the page scrolls, a pane clipped at the edge that frame
+     * exposes an empty band by the time it is shown. The band is covered by drawing ahead of the
+     * movement, in proportion to the speed of the previous frame; at rest nothing extra is drawn.
+     */
+    _bleed(r) {
+      let v = this._vel;
+      if (!v) v = this._vel = { x: r.left, y: r.top, sp: 0, l: 0, t: 0, rgt: 0, b: 0 };
+      const dx = r.left - v.x, dy = r.top - v.y;
+      v.x = r.left; v.y = r.top;
+      if (dx === 0 && dy === 0) { v.sp = 0; v.l = v.t = v.rgt = v.b = 0; return v; }
+      const m = Math.min(BLEED_MAX, Math.max(Math.abs(dx), Math.abs(dy), v.sp * 0.5) * BLEED_FRAMES);
+      v.sp = Math.max(Math.abs(dx), Math.abs(dy));
+      v.l = dx > 0 ? m : 0; v.rgt = dx < 0 ? m : 0; v.t = dy > 0 ? m : 0; v.b = dy < 0 ? m : 0;
+      return v;
+    }
+
+    _measure(vw, vh, fbS, limit) {
       const el = this.el;
       if (!el.isConnected) return null;
       if (!(this.opts.opacity > 0)) {
         // Fully transparent: skip the pane and clear what it last showed.
         if (this._key) { this.ctx.clearRect(0, 0, this._cw, this._ch); this._key = ''; }
+        this._vel = null;   // no position to track: start afresh when it shows again
         return null;
       }
       const r = el.getBoundingClientRect();
+      const v = this._bleed(r);
       if (r.width < 1 || r.height < 1) return null;
-      if (r.right <= 0 || r.bottom <= 0 || r.left >= vw || r.top >= vh) return null;
-      if (el.checkVisibility && !el.checkVisibility(VIS_OPTS)) return null;
+      if (r.right <= -v.l || r.bottom <= -v.t || r.left >= vw + v.rgt || r.top >= vh + v.b) return null;
+      if (el.checkVisibility && !el.checkVisibility(VIS_OPTS)) { this._vel = null; return null; }
       if (this.canvas.parentNode !== el) {
         // host children were replaced (innerHTML / framework re-render): re-attach the layer
         el.insertBefore(this.canvas, el.firstChild);
@@ -1845,10 +2010,17 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       if (this._sizeDirty) this._layout(fbS);
       const CW = this._cw, CH = this._ch;
       const sx = CW / r.width, sy = CH / r.height;
-      const i0 = clamp(Math.floor((Math.max(r.left, 0) - r.left) * sx), 0, CW);
-      const i1 = clamp(Math.ceil((Math.min(r.right, vw) - r.left) * sx), 0, CW);
-      const j0 = clamp(Math.floor((Math.max(r.top, 0) - r.top) * sy), 0, CH);
-      const j1 = clamp(Math.ceil((Math.min(r.bottom, vh) - r.top) * sy), 0, CH);
+      let i0 = clamp(Math.floor((Math.max(r.left, -v.l) - r.left) * sx), 0, CW);
+      let i1 = clamp(Math.ceil((Math.min(r.right, vw + v.rgt) - r.left) * sx), 0, CW);
+      let j0 = clamp(Math.floor((Math.max(r.top, -v.t) - r.top) * sy), 0, CH);
+      let j1 = clamp(Math.ceil((Math.min(r.bottom, vh + v.b) - r.top) * sy), 0, CH);
+      // The drawn part has to fit one texture (limit, device px): a pane at that size gets no bleed.
+      if (i1 - i0 > limit || j1 - j0 > limit) {
+        i0 = clamp(Math.floor((Math.max(r.left, 0) - r.left) * sx), 0, CW);
+        i1 = clamp(Math.ceil((Math.min(r.right, vw) - r.left) * sx), 0, CW);
+        j0 = clamp(Math.floor((Math.max(r.top, 0) - r.top) * sy), 0, CH);
+        j1 = clamp(Math.ceil((Math.min(r.bottom, vh) - r.top) * sy), 0, CH);
+      }
       const w = i1 - i0, h = j1 - j0;
       if (w < 1 || h < 1) return null;
       const s = this._st;
@@ -1895,6 +2067,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       this._compile();
       this._version++;
       this._dirty = true;
+      engine.schedule();
       return this;
     }
 
@@ -2011,7 +2184,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
     }
 
     /** Re-measure size / border-radius (called automatically on resize). */
-    refresh() { this._sizeDirty = true; this._dirty = true; return this; }
+    refresh() { this._sizeDirty = true; this._dirty = true; engine.schedule(); return this; }
 
     /** Tear down and attach again, optionally with new options. */
     reinit(options) {
@@ -2071,6 +2244,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
       bd.dirty = true;
       bd.dirtyRect = null;
       bd.warned = false;
+      engine._followVideo();
       engine.markAll();
     }
 
@@ -2090,6 +2264,7 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
         bd.dirtyRect = { x: x0, y: y0, width: Math.max(a.x + a.width, rect.x + rect.width) - x0, height: Math.max(a.y + a.height, rect.y + rect.height) - y0 };
       }
       bd.dirty = true;
+      engine.schedule();
     }
 
     /** Callback before each frame (paint your backdrop here). Returns an unsubscribe fn. */
@@ -2109,11 +2284,20 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
     static get mode() { return engine.mode; }
 
     static isSupported() {
-      let webgl2 = false;
-      if (hasDOM) {
-        try { webgl2 = !!global.WebGL2RenderingContext && !!document.createElement('canvas').getContext('webgl2'); } catch (e) { webgl2 = false; }
+      if (!support) {
+        let webgl2 = false;
+        if (hasDOM) {
+          try {
+            const gl = document.createElement('canvas').getContext('webgl2');
+            webgl2 = !!gl;
+            // A probe context counts towards the browser's limit (16 in Chrome): the oldest is dropped
+            // when it is crossed, and that is the renderer's. Release the probe at once.
+            if (gl) { const ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }
+          } catch (e) { webgl2 = false; }
+        }
+        support = Object.freeze({ webgl2, webgpu: !!(global.navigator && navigator.gpu) });
       }
-      return { webgl2, webgpu: !!(global.navigator && navigator.gpu) };
+      return support;
     }
 
     /** Full material of a built-in preset (no radius / thickness) plus optional overrides. */

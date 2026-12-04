@@ -24,7 +24,7 @@ export interface RefractGLOptions {
   /**
    * `'auto'` reads `border-radius` from CSS (the largest of the four corners; % of the shorter side;
    * the first value of an elliptical corner); number in CSS px (0–400). A number is also written to the
-   * element's inline `border-radius` (restored on `'auto'` and `destroy()`), so CSS such as
+   * element's inline `border-radius` (restored on `'auto'` and `dispose()`), so CSS such as
    * `border-radius: 50%` can no longer clip the glass to a circle.
    */
   radius?: 'auto' | number;
@@ -176,6 +176,7 @@ export interface RefractGLStats {
   /** GPU name reported by the browser ('' when hidden). */
   gpu: string;
   compositor: RefractGLCompositor;
+  /** Frames per second while the loop runs; 0 at rest, where it sleeps until something changes. */
   fps: number;
   /** Library CPU time per rendered frame, ms (smoothed). */
   cpuMs: number;
@@ -236,7 +237,7 @@ export interface RefractGLGroup { id: RefractGLOptionSpec['group']; label: strin
 export type DOMRectLike = { x: number; y: number; width: number; height: number };
 export type RefractGLBackdropSource = HTMLCanvasElement | HTMLVideoElement | HTMLImageElement | ImageBitmap | OffscreenCanvas;
 export interface RefractGLBackdropOptions {
-  /** `true` re-uploads every frame; `'auto'` (default) does it for video and playing sources. */
+  /** `true` re-uploads every frame; `'auto'` (default) does it for a video: once per frame of the video in Chromium, once per frame of the page elsewhere. */
   dynamic?: boolean | 'auto';
   /** Where the backdrop sits on screen: the source element box (default), the viewport, or a callback. */
   rect?: 'element' | 'viewport' | (() => DOMRectLike);
@@ -309,6 +310,7 @@ export declare class RefractGL {
   static on<K extends keyof RefractGLEvents>(type: K, fn: (event: RefractGLEvents[K]) => void): () => void;
   static off<K extends keyof RefractGLEvents>(type: K, fn: (event: RefractGLEvents[K]) => void): void;
   static getStats(): RefractGLStats;
+  /** Probed once. Safe to call as often as needed: the probe context is released at once. */
   static isSupported(): { webgl2: boolean; webgpu: boolean };
   static validateOptions(input: object): { options: RefractGLOptions; warnings: RefractGLWarning[] };
   static exportJSON(

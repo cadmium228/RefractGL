@@ -76,7 +76,7 @@ Open `demo.html` in a browser; no server is needed. The photos load from Unsplas
 
 * **The layer lives inside the element.** The glass is a child `<canvas>`, so it follows scrolling, `position: fixed/sticky` and `transform` animations, and stacks correctly with other elements. The host gets the `rgl-host` class (`isolation: isolate`) and `position: relative` if it was `static`.
 * **One GPU context per page**, one backdrop texture, one draw call, however many panes there are.
-* **Redraw on change only.** A pane is redrawn only when its position, size, options or backdrop change. At rest a frame costs about 0.1 ms of CPU and does not touch the GPU. A pane with `opacity: 0` is not drawn at all and its layer is cleared.
+* **Redraw on change only.** A pane is redrawn only when its position, size, options or backdrop change. At rest the loop sleeps: it wakes on scroll, resize, a DOM change, a CSS animation or transition, font loading and every library call, and looks for anything else 4 times a second (`fps` reads 0 meanwhile). A pane with `opacity: 0` is not drawn at all and its layer is cleared.
 * **A smooth outline without a CSS clip.** The edge is computed in the shader: pixel coverage is the exact fraction of the pixel's area inside the rounded rectangle, and in the band near the edge (rim, contour line, highlight) the shader averages four rotated-grid samples. A 1 px rim weighs the same on straight runs and on corners, with no beading or stair steps. Against a 4× supersampled reference, the RMS error on the outline of the `ios` preset is 0.45 levels of 255 at DPR 1 (max 3.6) and 0.23 at DPR 2. A CSS `border-radius` clip with one sample per pixel gives 6.7 and 4.7.
 
 ## API
@@ -258,7 +258,7 @@ for (const spec of RefractGL.SCHEMA) {
 | `RefractGL.render(time?)` | Manual frame with `autoRender: false` |
 | `RefractGL.on(type, fn)` / `off` | Events `mode`, `stats`, `compositor`. `on` returns an unsubscribe function |
 | `RefractGL.getStats()` | FPS, CPU per frame, draw calls, mode, copy method, GPU name |
-| `RefractGL.isSupported()` | `{ webgl2, webgpu }` |
+| `RefractGL.isSupported()` | `{ webgl2, webgpu }`. Probed once; safe to call as often as needed |
 | `RefractGL.mode` | `'idle'`, `'pending'`, `'gpu'` or `'unsupported'` |
 | `RefractGL.exportJSON(data, { pretty })` | A `.json` string from an instance, an options object or `{ options, presets, config }` |
 | `RefractGL.parseJSON(input)` | Validates and parses `.json`; throws `RefractGL.Error` |
@@ -368,7 +368,7 @@ The shader refracts the pixels of a source, not arbitrary DOM: the web has no AP
 // An image. Another origin needs crossorigin="anonymous" and CORS headers
 RefractGL.setBackdrop(document.querySelector('img.wallpaper'));
 
-// Video: re-uploaded every frame while it plays
+// Video: uploaded as it plays, in Chromium once per frame of the video
 RefractGL.setBackdrop(document.querySelector('video.bg'));
 
 // A canvas you redraw rarely (static by default)
@@ -386,6 +386,8 @@ RefractGL.setBackdrop(shotCanvas, { rect: () => content.getBoundingClientRect() 
 
 A DOM snapshot (html-to-image, modern-screenshot) works as a source too: capture the content once and pass `rect`, so the glass moves over it as the page scrolls.
 
+A source with transparent pixels keeps them transparent under the glass: the pane takes the alpha of the backdrop under it.
+
 ## Firefox and performance
 
 ### What is taken care of
@@ -394,7 +396,7 @@ On every `drawImage(webglCanvas)` Firefox reads the whole WebGL buffer back from
 
 * **The `staging` copy mode.** The finished frame is read from video memory once into a helper 2D canvas, and panes are copied from there. With `compositor: 'auto'` it is enabled in Firefox right away. Other browsers use `direct`, but if copying consistently takes longer than 3 ms per frame, the mode switches to `staging` and a `compositor` event fires. Quality is the same.
 * **A dense atlas.** Changed panes are packed side by side; the atlas grows at once and shrinks with a delay. Only the occupied area is read back.
-* **The backdrop is uploaded only when it changes.** A canvas is static by default; a video updates while it plays.
+* **The backdrop is uploaded only when it changes.** A canvas is static by default. A video is uploaded once per frame of the video in Chromium, not once per frame of the page: at 60 Hz with a 30 fps video that is half the uploads, and half the redraws of the panes above it. A paused video that is on screen shows the frame it lands on after a seek. In Firefox, and for a video that is not on screen (`display: none` or outside the viewport), it is every frame of the page: there the frame a video serves lags the signals that announce it, and uploading by them now and then shows the frame before.
 * **Fewer samples in the flat part.** In the centre of a pane, where there is no refraction, dispersion takes one set of samples instead of three.
 * **No automatic degradation.** The library never lowers `renderScale`, turns off dispersion or falls back to CSS on its own. If a device struggles, reduce the load explicitly: `renderScale`, `maxDpr`, `backdropScale`.
 
@@ -410,6 +412,8 @@ Environment: a virtual machine without a GPU, Firefox on software OpenGL (llvmpi
 | Scrolling the first screen (static backdrop, text contrast on glass recomputed every frame) | 52.6–54.1 FPS |
 | Copying 12 panes into the page per frame | `direct` 17.1 ms, `staging` 3.4 ms |
 
+The loop now sleeps at rest (see "How it works"), so the first row was taken while it still ran: nothing is drawn at rest now, and `fps` reads 0.
+
 **Photo changes in the demo.** A transition frame redraws the visible part of the backdrop and every pane above it, so it costs as much as redrawing every pane in the scene. Both photos are pre-rendered at backdrop size, so the backdrop itself is two plain unscaled copies per frame. Measured in Chromium on SwiftShader software rendering (no GPU, 1440×900, DPR 1): scrolling the first screen at 60 FPS, dragging the lens at 20 FPS, a transition frame takes 50–130 ms (8–20 FPS, varying between runs). At 390×844 the lens runs at 60 FPS and a transition frame takes 67–83 ms (12–15 FPS). A full autoplay cycle has no long tasks (over 50 ms) on the main thread: the next photo is prepared in slices of at most 10 ms. The transition is time-based: on slow graphics it still lasts 0.7 s, with fewer steps. The photo transition was not measured in Firefox.
 
 ### Recommendations
@@ -417,7 +421,7 @@ Environment: a virtual machine without a GPU, Firefox on software OpenGL (llvmpi
 1. Keep the backdrop small: up to 1920 px on the long side. The glass blurs it anyway.
 2. Animated canvas: `dynamic: true` and `backdropScale: 0.5`, or call `invalidateBackdrop()` only when the scene really changed.
 3. On weak graphics: `renderScale: 0.75` or `maxDpr: 1.5`.
-4. Large panes with a strong `blur` over video are the most expensive case: a frame upload and a blur pyramid every frame.
+4. Large panes with a strong `blur` over video are the most expensive case: a frame upload and a blur pyramid for every frame of the video.
 
 ## Without WebGL2
 
