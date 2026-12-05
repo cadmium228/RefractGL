@@ -2,7 +2,7 @@
   <h1>RefractGL</h1>
   <p>Жидкое стекло на шейдерах для обычных DOM-элементов.<br>Преломление, дисперсия, размытие и отражения за один вызов отрисовки.</p>
   <p><a href="README.md">English</a> · <a href="README.ru.md"><strong>Русский</strong></a></p>
-  <p><a href="demo.html">Демо</a> · <a href="#пресеты-материалов">Пресеты материалов</a> · <a href="#api">API</a></p>
+  <p><a href="https://sellset.cyou/demo.html">Демо</a> · <a href="#пресеты-материалов">Пресеты материалов</a> · <a href="#api">API</a></p>
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="Лицензия MIT"></a>
     <a href="#без-webgl2"><img src="https://img.shields.io/badge/renders%20on-WebGL2%20%2B%20WebGPU-5b6cf0?style=flat-square" alt="WebGL2 + WebGPU"></a>
@@ -13,9 +13,9 @@
   </p>
 </div>
 
-[![Демо RefractGL: стеклянная карточка, капсулы и док поверх фотографии гор](docs/hero.jpg)](demo.html)
+[![Демо RefractGL: стеклянная карточка, капсулы и док поверх фотографии гор](docs/hero.jpg)](https://sellset.cyou/demo.html)
 
-<p align="center"><sub><a href="demo.html">Откройте демо</a>: сервер не нужен. Перетаскивайте линзу, меняйте любые из 42 параметров и сохраняйте результат в файл.</sub></p>
+<p align="center"><sub><a href="https://sellset.cyou/demo.html">Откройте демо</a>: сервер не нужен. Перетаскивайте линзу, меняйте любые из 42 параметров и сохраняйте результат в файл.</sub></p>
 
 ```html
 <script src="refractgl.js"></script>
@@ -86,7 +86,7 @@ import RefractGL from './refractgl.mjs';
 
 Пресет задаёт весь материал: все параметры, кроме формы (`radius`, `thickness`). Параметры, которые пресет не называет явно, берутся из `RefractGL.DEFAULTS`, поэтому переход с `lens` на `ios` также сбрасывает `zoom` в 1. Полные значения: `RefractGL.PRESETS.ios.options`.
 
-[![Двадцать материалов поверх фотографии города: iOS, Clear, Tinted, frosted, visionOS, smoked, ice, crystal, magnifier, bubble, acrylic, mica, fluted, water, etched, dichroic, blocks, chrome, obsidian, rose](docs/presets.jpg)](demo.html)
+[![Двадцать материалов поверх фотографии города: iOS, Clear, Tinted, frosted, visionOS, smoked, ice, crystal, magnifier, bubble, acrylic, mica, fluted, water, etched, dichroic, blocks, chrome, obsidian, rose](docs/presets.jpg)](https://sellset.cyou/demo.html)
 
 Все двадцать, в порядке таблицы ниже, поверх одной фотографии. У каждой панели фаска 18 px; остальное делает материал.
 
@@ -132,7 +132,7 @@ RefractGL.PRESETS.ios.label;                     // 'iOS Liquid Glass'
 
 ### Параметры искажений на картинках
 
-[![Шесть панелей поверх города: зерно, волны, мозаика, радужность, выпуклость с хроматическим сдвигом, рельеф с размягчением](docs/distortion.jpg)](demo.html)
+[![Шесть панелей поверх города: зерно, волны, мозаика, радужность, выпуклость с хроматическим сдвигом, рельеф с размягчением](docs/distortion.jpg)](https://sellset.cyou/demo.html)
 
 `etched` с более сильным зерном · `fluted` · `blocks` · `dichroic` · `water` с усиленным хроматическим сдвигом · `obsidian` с сильным рельефом, размягчённой кромкой и виньеткой.
 
@@ -578,7 +578,7 @@ Svelte: действие с `update` и `destroy`. Angular: директива �
 
 | Площадка | Панель настроек |
 |---|---|
-| [![Линза поверх фотографии, над ней чипы материалов](docs/playground.jpg)](demo.html) | [![Выбор элемента, выбор пресета с описанием, ползунки формы](docs/settings.jpg)](demo.html) |
+| [![Линза поверх фотографии, над ней чипы материалов](docs/playground.jpg)](https://sellset.cyou/demo.html) | [![Выбор элемента, выбор пресета с описанием, ползунки формы](docs/settings.jpg)](https://sellset.cyou/demo.html) |
 
 ![Перетаскивание линзы по фотографии: фон изгибается сквозь неё, а индикатор панели вкладок следует за указателем](docs/lens.gif)
 

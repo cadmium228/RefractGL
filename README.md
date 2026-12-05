@@ -2,7 +2,7 @@
   <h1>RefractGL</h1>
   <p>Shader-based liquid glass for ordinary DOM elements.<br>Refraction, dispersion, blur and reflections in one GPU draw call.</p>
   <p><a href="README.md"><strong>English</strong></a> · <a href="README.ru.md">Русский</a></p>
-  <p><a href="demo.html">Demo</a> · <a href="#material-presets">Material presets</a> · <a href="#api">API</a></p>
+  <p><a href="https://sellset.cyou/demo.html">Demo</a> · <a href="#material-presets">Material presets</a> · <a href="#api">API</a></p>
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="License: MIT"></a>
     <a href="#without-webgl2"><img src="https://img.shields.io/badge/renders%20on-WebGL2%20%2B%20WebGPU-5b6cf0?style=flat-square" alt="WebGL2 + WebGPU"></a>
@@ -13,9 +13,9 @@
   </p>
 </div>
 
-[![RefractGL demo: glass card, capsules and dock over a mountain photo](docs/hero.jpg)](demo.html)
+[![RefractGL demo: glass card, capsules and dock over a mountain photo](docs/hero.jpg)](https://sellset.cyou/demo.html)
 
-<p align="center"><sub><a href="demo.html">Open the demo</a>: no server needed. Drag the lens, change any of the 42 options, save the result to a file.</sub></p>
+<p align="center"><sub><a href="https://sellset.cyou/demo.html">Open the demo</a>: no server needed. Drag the lens, change any of the 42 options, save the result to a file.</sub></p>
 
 ```html
 <script src="refractgl.js"></script>
@@ -85,7 +85,7 @@ Open `demo.html` in a browser; no server is needed. The photos load from Unsplas
 
 A preset defines the whole material: every option except the shape (`radius`, `thickness`). Options the preset does not name explicitly come from `RefractGL.DEFAULTS`, so switching from `lens` to `ios` also resets `zoom` to 1. Full values: `RefractGL.PRESETS.ios.options`.
 
-[![Twenty materials over a city photo: iOS, Clear, Tinted, frosted, visionOS, smoked, ice, crystal, magnifier, bubble, acrylic, mica, fluted, water, etched, dichroic, blocks, chrome, obsidian, rose](docs/presets.jpg)](demo.html)
+[![Twenty materials over a city photo: iOS, Clear, Tinted, frosted, visionOS, smoked, ice, crystal, magnifier, bubble, acrylic, mica, fluted, water, etched, dichroic, blocks, chrome, obsidian, rose](docs/presets.jpg)](https://sellset.cyou/demo.html)
 
 All twenty, in the order of the table below, over the same photo. Each pane is 18 px of bevel; the material does the rest.
 
@@ -131,7 +131,7 @@ Do not confuse this with the `presets` block of a `.json` file (see "Saving and 
 
 ### Distortion options in pictures
 
-[![Six panes over a city: grain, ripples, mosaic, iridescence, bulge with chromatic shift, relief with softening](docs/distortion.jpg)](demo.html)
+[![Six panes over a city: grain, ripples, mosaic, iridescence, bulge with chromatic shift, relief with softening](docs/distortion.jpg)](https://sellset.cyou/demo.html)
 
 `etched` with more grain · `fluted` · `blocks` · `dichroic` · `water` with a stronger chromatic shift · `obsidian` with strong relief, a softened rim and a vignette.
 
@@ -577,7 +577,7 @@ Svelte: an action with `update` and `destroy`. Angular: a directive with `ngAfte
 
 | The playground | The settings drawer |
 |---|---|
-| [![The lens over a photo, material chips above it](docs/playground.jpg)](demo.html) | [![Element picker, a preset picker with a description, shape sliders](docs/settings.jpg)](demo.html) |
+| [![The lens over a photo, material chips above it](docs/playground.jpg)](https://sellset.cyou/demo.html) | [![Element picker, a preset picker with a description, shape sliders](docs/settings.jpg)](https://sellset.cyou/demo.html) |
 
 ![Dragging the lens across the photo: the backdrop bends through it while the tab bar's indicator follows the pointer](docs/lens.gif)
 
