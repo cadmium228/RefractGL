@@ -1,17 +1,21 @@
-# RefractGL
-
-Shader-based liquid glass for ordinary DOM elements: a bevel that refracts the backdrop, per-channel dispersion, blur that fades from the rim to the centre, specular highlights, Fresnel reflection and a rim light. Every pane on the page is drawn by one WebGL2 context in a single draw call, over any image, video or canvas. WebGPU is available as an option. No dependencies, MIT licence.
-
-[![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](LICENSE)
-[![WebGL2 + WebGPU](https://img.shields.io/badge/renders%20on-WebGL2%20%2B%20WebGPU-5b6cf0?style=flat-square)](#without-webgl2)
-[![No dependencies](https://img.shields.io/badge/dependencies-0-brightgreen?style=flat-square)](package.json)
-[![Size](https://img.shields.io/badge/size-35%20kB%20gzipped-blue?style=flat-square)](refractgl.js)
-[![Draw calls](https://img.shields.io/badge/draw%20calls-1%20per%20frame-blueviolet?style=flat-square)](#how-it-works)
-[![GitHub stars](https://img.shields.io/github/stars/cadmium228/RefractGL?style=flat-square&logo=github)](https://github.com/cadmium228/RefractGL/stargazers)
+<div align="center">
+  <h1>RefractGL</h1>
+  <p>Shader-based liquid glass for ordinary DOM elements.<br>Refraction, dispersion, blur and reflections in one GPU draw call.</p>
+  <p><a href="README.md"><strong>English</strong></a> · <a href="README.ru.md">Русский</a></p>
+  <p><a href="demo.html">Demo</a> · <a href="#material-presets">Material presets</a> · <a href="#api">API</a></p>
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="License: MIT"></a>
+    <a href="#without-webgl2"><img src="https://img.shields.io/badge/renders%20on-WebGL2%20%2B%20WebGPU-5b6cf0?style=flat-square" alt="WebGL2 + WebGPU"></a>
+    <a href="package.json"><img src="https://img.shields.io/badge/dependencies-0-brightgreen?style=flat-square" alt="No dependencies"></a>
+    <a href="refractgl.js"><img src="https://img.shields.io/badge/size-35%20kB%20gzipped-blue?style=flat-square" alt="Size: 35 kB gzipped"></a>
+    <a href="#how-it-works"><img src="https://img.shields.io/badge/draw%20calls-1%20per%20frame-blueviolet?style=flat-square" alt="One draw call per frame"></a>
+    <a href="https://github.com/cadmium228/RefractGL/stargazers"><img src="https://img.shields.io/github/stars/cadmium228/RefractGL?style=flat-square&logo=github" alt="GitHub stars"></a>
+  </p>
+</div>
 
 [![RefractGL demo: glass card, capsules and dock over a mountain photo](docs/hero.jpg)](demo.html)
 
-<p align="center"><sub><a href="demo.html">Open the demo</a> — no server needed. Drag the lens, change any of the 42 options, save the result to a file.</sub></p></p>
+<p align="center"><sub><a href="demo.html">Open the demo</a>: no server needed. Drag the lens, change any of the 42 options, save the result to a file.</sub></p>
 
 ```html
 <script src="refractgl.js"></script>
