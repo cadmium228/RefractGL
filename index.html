@@ -1,10 +1,44 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <meta http-equiv="refresh" content="0; url=demo.html" />
-    <title>Redirecting...</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RefractGL — Shader-based Liquid Glass for DOM Elements</title>
+  <meta name="description" content="Refraction, chromatic dispersion, blur, and Fresnel reflections for ordinary DOM elements in a single WebGL2/WebGPU draw call." />
+
+  <meta property="og:title" content="RefractGL — Liquid Glass for DOM Elements" />
+  <meta property="og:description" content="Interactive WebGL2 / WebGPU liquid glass playground with 20 material presets and 42 shader options." />
+  <meta property="og:image" content="https://sellset.cyou" />
+  <meta property="og:url" content="https://sellset.cyou" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <link rel="canonical" href="https://sellset.cyou" />
+  <meta http-equiv="refresh" content="0; url=demo.html" />
+
+  <script>
+    window.location.replace("demo.html" + window.location.search + window.location.hash);
+  </script>
+
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+    }
+    a {
+      color: #58a6ff;
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+  </style>
 </head>
 <body>
-    <p>Если перенаправление не произошло, <a href="demo.html">нажмите сюда</a>.</p>
+  <p>Redirecting to <a href="demo.html">RefractGL Demo</a>…</p>
 </body>
 </html>
