@@ -36,7 +36,7 @@ export interface RefractGLOptions {
   bevelCurve?: number;
 
   // Optics
-  /** Refraction strength, −3–3. Default 1. Positive: the rim shows the backdrop from inside the shape; negative: from outside, pressed to the rim (iOS presets). */
+  /** Refraction strength, −3–3. Default 1. Positive: the rim samples the backdrop from inside the shape; negative: from outside. The iOS presets use a positive value like Apple's lens. */
   refraction?: number;
   /** Index of refraction, 1–2.5. Default 1.5. */
   ior?: number;
@@ -54,7 +54,7 @@ export interface RefractGLOptions {
   blurFalloff?: number;
 
   // Colour
-  /** Tint colour; its alpha is the tint density. Default `'rgba(255,255,255,0.08)'`. */
+  /** Tint colour; its alpha is the tint density. Default `'rgba(255,255,255,0.08)'`. The tint fades out across the bevel. */
   tint?: RefractGLColor;
   /** 0–3. Default 1.25. */
   saturation?: number;
@@ -79,7 +79,7 @@ export interface RefractGLOptions {
   specular?: number;
   /** Specular exponent, 8–256. Default 60. */
   shininess?: number;
-  /** Light direction in degrees: 0° right, 90° up. Default 125. */
+  /** Light direction in degrees: 0° right, 90° up. Default 125. The key light also turns with the pane's position; see `lightFollow` in the config. */
   lightAngle?: number;
   /** Default `'#ffffff'`. */
   lightColor?: RefractGLColor;
@@ -97,7 +97,7 @@ export interface RefractGLOptions {
   edgeLine?: number;
   /** Soft light band about 4 CSS px wide inside the contour, 0–1. Default 0. */
   edgeGlow?: number;
-  /** Darkening near the edge, 0–1. Default 0.07. */
+  /** Darkening in a narrow lip just inside the edge, 0–1. Default 0.07. */
   innerShadow?: number;
   /**
    * Distortion options. Any of them set (the presets that use one do) switches the pane to the full
@@ -178,6 +178,11 @@ export interface RefractGLConfig {
    * page re-creates the renderer. Browsers may ignore the hint.
    */
   powerPreference: 'high-performance' | 'low-power' | 'default';
+  /**
+   * 0–1: how much the key light turns with the pane's position on screen.
+   * Default 0.85. Set 0 for a fixed `lightAngle`.
+   */
+  lightFollow: number;
   /** Mip levels in the shared blur pyramid, 1–12. Default 8. */
   blurLevels: number;
   /** Max backdrop texture side, 64–16384. Default 4096. */

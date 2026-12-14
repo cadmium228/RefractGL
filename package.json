@@ -1,5 +1,6 @@
 {
   "name": "refractgl",
+  "version": "1.3.0",
   "description": "Shader liquid glass for DOM elements: refraction, dispersion, blur and highlights in one WebGL2 draw call.",
   "keywords": [
     "refractgl",
