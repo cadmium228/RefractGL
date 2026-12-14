@@ -2,8 +2,8 @@
  * refractgl.js
  * RefractGL: shader-based liquid glass for existing DOM elements.
  * WebGL2 core, optional WebGPU path. No CSS fallback: without a GPU path nothing is drawn (mode 'unsupported').
- * Built-in material presets (RefractGL.PRESETS; the iOS ones calibrated against Apple's HIG renders)
- * and option tweens (instance.animate()).
+ * Built-in material presets (RefractGL.PRESETS; the iOS ones calibrated against a reference
+ * Liquid Glass render) and option tweens (instance.animate()).
  * MIT License.
  */
 (function (root, factory) {
@@ -113,23 +113,24 @@
   });
   const P_ = (id, label, name, description, options) => Object.freeze({ id, label, name, description, options: Object.freeze(options) });
   const PRESET_LIST = Object.freeze([
-    // iOS presets pull the backdrop from outside the shape into the rim (negative refraction), as Apple's glass does.
-    P_('ios', 'iOS Liquid Glass', 'iOS Liquid Glass', 'iOS 26 Liquid Glass: a clear lens with a light milky haze and slight magnification; at the rim the backdrop from outside is pressed against the edge, and the edge glows softly. Works best with a 14–18 px bevel.', {
-      bevelCurve: 3.5, refraction: -2.6, ior: 1.5, dispersion: 0.05, zoom: 1.2, blur: 0.9, edgeBlur: 2.5, blurFalloff: 1,
-      tint: 'rgba(255,255,255,0.2)', saturation: 0.9, brightness: 1, contrast: 1, specular: 0.2, shininess: 60,
-      lightAngle: 125, bounce: 0.4, fresnel: 0.8, rim: 0.6, rimWidth: 1, rimFocus: 0.45, edgeLine: 0, edgeGlow: 0.25,
-      innerShadow: 0.03,
+    // The iOS presets use a lens model that samples the backdrop from inside the shape: the bevel
+    // compresses the content under the pane toward the rim.
+    P_('ios', 'iOS Liquid Glass', 'iOS Liquid Glass', 'iOS 26 Liquid Glass: a clear lens with a light milky centre and slight magnification; the bevel is sharp and refracts the backdrop inward, and the key light follows the pane on screen. Works best with a bevel of about 8–12% of the short side (28–34 px on a large card).', {
+      bevelCurve: 4, refraction: 1.5, ior: 1.5, dispersion: 0.75, zoom: 1.025, blur: 18, edgeBlur: 0, blurFalloff: 0.8,
+      tint: 'rgba(255,255,255,0.3)', saturation: 1.22, brightness: 1, contrast: 1, specular: 0.35, shininess: 24,
+      lightAngle: 315, bounce: 0.4, fresnel: 0.3, rim: 0.75, rimWidth: 1.1, rimFocus: 0.65, edgeLine: 0, edgeGlow: 0.15,
+      innerShadow: 0.12,
     }),
-    P_('iosClear', 'iOS Clear', 'iOS Clear', 'The Clear variant from iOS 26: almost no haze or blur, the backdrop shows through fully; edge and rim as on regular iOS glass.', {
-      bevelCurve: 3.5, refraction: -2.8, dispersion: 0.08, zoom: 1.15, blur: 0.5, edgeBlur: 1.5, blurFalloff: 1,
-      tint: 'rgba(255,255,255,0.07)', saturation: 1, brightness: 1, specular: 0.3, shininess: 60, lightAngle: 125,
-      bounce: 0.6, fresnel: 0.9, rim: 0.8, rimWidth: 1, rimFocus: 0.6, edgeLine: 0, edgeGlow: 0.3, innerShadow: 0.02,
+    P_('iosClear', 'iOS Clear', 'iOS Clear', 'The Clear variant from iOS 26: almost no haze, the backdrop shows through fully; the bevel still refracts crisply and the rim stays bright.', {
+      bevelCurve: 4, refraction: 1.55, ior: 1.5, dispersion: 0.9, zoom: 1.02, blur: 5, edgeBlur: 0, blurFalloff: 0.8,
+      tint: 'rgba(255,255,255,0.1)', saturation: 1.2, brightness: 1, contrast: 1, specular: 0.5, shininess: 24, lightAngle: 315,
+      bounce: 0.6, fresnel: 0.35, rim: 1, rimWidth: 1.2, rimFocus: 0.6, edgeLine: 0, edgeGlow: 0.18, innerShadow: 0.1,
     }),
     P_('iosTinted', 'iOS Tinted', 'iOS Tinted', 'The Tinted mode from iOS 26.1: denser and more contrasty than regular glass; the base lightens over a light backdrop and darkens over a dark one.', {
-      bevelCurve: 3.5, refraction: -2, dispersion: 0.05, zoom: 1.1, blur: 4, edgeBlur: 6, blurFalloff: 1,
-      tint: 'rgba(128,128,128,0.45)', adaptive: 1, vibrancy: 0.4, saturation: 1.1, brightness: 1, contrast: 1.1,
-      specular: 0.15, shininess: 60, lightAngle: 125, bounce: 0.4, fresnel: 0.6, rim: 0.5, rimWidth: 1, rimFocus: 0.45,
-      edgeLine: 0.3, edgeGlow: 0.4, innerShadow: 0.03,
+      bevelCurve: 4, refraction: 1.35, ior: 1.5, dispersion: 0.6, zoom: 1.015, blur: 18, edgeBlur: 1, blurFalloff: 0.9,
+      tint: 'rgba(128,128,128,0.5)', adaptive: 1, vibrancy: 0.35, saturation: 1.15, brightness: 1, contrast: 1.08,
+      specular: 0.3, shininess: 24, lightAngle: 315, bounce: 0.5, fresnel: 0.35, rim: 0.8, rimWidth: 1.2, rimFocus: 0.55,
+      edgeLine: 0.3, edgeGlow: 0.35, innerShadow: 0.18,
     }),
     P_('frosted', 'Frosted Glass', 'Frosted Glass', 'Frosted glass with a live lens at the rim: a blurred centre, crisp refraction at the edge, the backdrop keeps its colour.', {
       bevelCurve: 3, refraction: 0.8, dispersion: 0.1, blur: 22, edgeBlur: 3, blurFalloff: 0.9,
@@ -261,6 +262,7 @@
     injectStyles: true,
     nonce: null,           // CSP nonce for the injected <style>
     powerPreference: 'high-performance',   // GPU hint for a new context: 'high-performance' | 'low-power' | 'default'
+    lightFollow: 0.85,     // 0..1: how much the key light turns with the pane's position on screen
     debug: false,
   };
 
@@ -275,8 +277,9 @@
     backdropScale: [0.1, 1],
     statsInterval: [100, 60000],
     powerPreference: ['high-performance', 'low-power', 'default'],
+    lightFollow: [0, 1],
   };
-  const PORTABLE_CONFIG = ['backend', 'compositor', 'renderScale', 'maxDpr'];
+  const PORTABLE_CONFIG = ['backend', 'compositor', 'renderScale', 'maxDpr', 'lightFollow'];
   const MAX_RESTARTS = 6;      // quick failures in a row before mode 'unsupported'
   const STABLE_MS = 5000;      // a backend that lived this long resets the failure count
 
@@ -549,6 +552,7 @@ uniform vec2 uAtlasSize;
 uniform sampler2D uTex;
 uniform vec4 uBackdrop;  // backdrop rect, CSS px (viewport)
 uniform vec4 uTexInfo;   // texW, texH, maxLod, 0
+uniform vec4 uViewport;  // viewport w, h, light follow strength, 0
 out vec2 vEl;
 ${V.map((n) => `flat out vec4 v${n};`).join('\n')}
 const vec3 W709 = vec3(0.2126, 0.7152, 0.0722);
@@ -558,6 +562,12 @@ void main() {
   vec2 ap = aAtlas.xy + aCorner * aAtlas.zw;
   vEl = aLocal.xy + aCorner * aAtlas.zw;
   ${V.map((n) => `v${n} = a${n};`).join(' ')}
+  // The key light turns with the pane's position on screen: a glass surface near the top of the
+  // page is lit from above, one at the bottom catches light from the side. The angle is mapped to
+  // this library's counter-clockwise light direction.
+  vec2 paneC = aRect.xy + aRect.zw * 0.5;
+  vec2 nrm = clamp(paneC / max(uViewport.xy, vec2(1.0)), 0.0, 1.0);
+  vBlur.w -= uViewport.z * ((nrm.y - 0.5) * 0.45 + (nrm.x - 0.5) * 0.22);
   // Adaptive tint: the mean lightness under the pane, once per vertex instead of once per pixel.
   vLcol.w = 0.0;
   if (vXtra.y > 0.0) {
@@ -654,13 +664,15 @@ vec4 shade(vec2 q, vec3 tc) {
     float k = max(vShape.z, 1.0);
     float m = 1.0 - s;
     float mk1 = k > 1.001 ? pow(m, k - 1.0) : 1.0;
-    slope = min(mk1 * pow(max(1.0 - mk1 * m, 1e-4), 1.0 / k - 1.0), 10.0);
+    slope = min(mk1 * pow(max(1.0 - mk1 * m, 1e-4), 1.0 / k - 1.0), 4.0);
+    // The optical edge ends before the geometric one: the last 12% of the bevel settles flat.
+    slope *= 1.0 - smoothstep(0.88, 1.0, s);
 ${D(`    if (vDm.z > 0.001) {
       // Softened rim: the slope averaged over a stretch of the edge normal.
       float d = vDm.z * t * 0.5;
       float s1 = clamp(-sdBox(p + g * d, hs, rp) / t, 0.0, 1.0), s2 = clamp(-sdBox(p - g * d, hs, rp) / t, 0.0, 1.0);
       float m1 = 1.0 - s1, m2 = 1.0 - s2;
-      slope = (1.0 - vDm.z * 0.5) * slope + vDm.z * 0.25 * (min(mk1 * pow(max(1.0 - mk1 * m1, 1e-4), 1.0 / k - 1.0), 10.0) + min(mk1 * pow(max(1.0 - mk1 * m2, 1e-4), 1.0 / k - 1.0), 10.0));
+      slope = (1.0 - vDm.z * 0.5) * slope + vDm.z * 0.25 * (min(mk1 * pow(max(1.0 - mk1 * m1, 1e-4), 1.0 / k - 1.0), 4.0) + min(mk1 * pow(max(1.0 - mk1 * m2, 1e-4), 1.0 / k - 1.0), 4.0));
     }`)}
   }
   vec2 nb = g * slope;
@@ -702,7 +714,7 @@ ${D(`  if (vPx.x > 0.5) base = ctr + (floor((base - ctr) / vPx.x + 0.5) * vPx.x)
   // Snell refraction (+ per-channel IOR for dispersion); grain shifts the sampled point
   const vec3 I = vec3(0.0, 0.0, -1.0);
   vec3 Tg = refract(I, n, 1.0 / ior);
-  vec2 offG = Tg.xy / max(-Tg.z, 0.2) * depth;
+  vec2 offG = Tg.xy / max(-Tg.z, 0.22) * depth;
 ${D(`  if (vGr.x > 0.001) {
     vec2 np = p / vGr.y;
     offG += (vec2(vnoise(np), vnoise(np + vec2(37.2, 11.9))) - 0.5) * vGr.x * vGr.y;
@@ -715,8 +727,8 @@ ${D(`  vec2 ab = vDm.x > 0.01 ? rel * (vDm.x / max(vRect.z, vRect.w)) / cpp : ve
 `)}  if ((spread > 0.0005 && bendy > 0.0) ${D('|| vDm.x > 0.01')}) {
     vec3 Tr = refract(I, n, 1.0 / max(ior - spread, 1.0001));
     vec3 Tb = refract(I, n, 1.0 / (ior + spread));
-    vec2 offR = Tr.xy / max(-Tr.z, 0.2) * depth ${D('+ ab')};
-    vec2 offB = Tb.xy / max(-Tb.z, 0.2) * depth ${D('- ab')};
+    vec2 offR = Tr.xy / max(-Tr.z, 0.22) * depth ${D('+ ab')};
+    vec2 offB = Tb.xy / max(-Tb.z, 0.22) * depth ${D('- ab')};
     col.r = tap(toUV(base + offR * cpp), lod).r;
     col.b = tap(toUV(base + offB * cpp), lod).b;
   }
@@ -733,10 +745,16 @@ ${D(`  vec2 ab = vDm.x > 0.01 ? rel * (vDm.x / max(vRect.z, vRect.w)) / cpp : ve
   }
   col = (col - 0.5) * vColor.z + 0.5;
   col = clamp(col * vColor.y, 0.0, 1.0);
-  // Vibrancy: the backdrop keeps its own colour, the tint only sets the lightness.
+  // x^1.5 instead of pow(x, 1.55): visually the same falloff, one transcendental less per pixel.
+  float tintX = max(1.0 - s, 0.0);
+  float bevelFactor = tintX * sqrt(tintX);
+  float tintA = vTint.a * mix(0.55, 0.04, bevelFactor);
   vec3 chroma = col - vec3(dot(col, W709));
-  col = clamp(mix(col, tc, vTint.a) + chroma * (vTint.a * vXtra.x), 0.0, 1.0);
-  col *= 1.0 - vMisc.x * (1.0 - sb);
+  col = clamp(mix(col, tc, tintA) + chroma * (tintA * vXtra.x), 0.0, 1.0);
+  // Inner shadow is concentrated in a narrow lip a few pixels inside the edge, which is what
+  // gives the pane its tactile thickness, instead of washing out the whole bevel.
+  float lip = smoothstep(1.5, 4.5, e * cpp.x) * (1.0 - smoothstep(4.5, 10.0, e * cpp.x));
+  col *= 1.0 - vMisc.x * (0.35 * (1.0 - sb) + 0.65 * lip);
 ${D(`  if (vPx.z > 0.001) col *= 1.0 - vPx.z * smoothstep(0.25, 1.0, dot(p / hs, p / hs));
 `)}${D(`  if (vPx.y > 0.001 && slope > 0.0) {
     // Iridescence: the rim is tinted by a rainbow that turns with the direction of the slope.
@@ -828,7 +846,7 @@ void main() {
   float facing = dot(gE, ld);
   float rimL = rim * ((1.0 - vXtra.w) + vXtra.w * max(max(facing, 0.0), max(-facing, 0.0) * vMisc.y * 1.25));
   // The rim reflects its surroundings, so it picks up some of the backdrop colour.
-  vec3 rimC = vLcol.rgb * mix(vec3(1.0), col / max(max(col.r, max(col.g, col.b)), 0.08), 0.5);
+  vec3 rimC = vLcol.rgb * mix(vec3(1.0), col / max(max(col.r, max(col.g, col.b)), 0.08), 0.22);
   // Edge glow: a soft light band (about 4 CSS px) just inside the contour, screen-blended.
   float gq = 1.0 - clamp((u - inset) * cpp.x / 4.0, 0.0, 1.0);
   float glow = (1.0 - pixCdf(inset - u, hw)) * inv;
@@ -873,7 +891,7 @@ void main() {
   /* ------------------------------------------------------------------ */
 
   const paneWGSL = (D) => `
-struct U { atlas: vec4f, backdrop: vec4f, texInfo: vec4f };
+struct U { atlas: vec4f, backdrop: vec4f, texInfo: vec4f, viewport: vec4f };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var tex: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
@@ -900,6 +918,10 @@ fn straight(p: vec4f) -> vec3f { return p.rgb / max(p.a, 1e-4); }
   let c = ap / u.atlas.xy * 2.0 - 1.0;
   o.pos = vec4f(c.x, -c.y, 0.0, 1.0);
   ${V.map((n) => `o.f${n} = i.f${n};`).join(' ')}
+  // The key light turns with the pane's position on screen (see the GLSL vertex shader).
+  let paneC = i.fRect.xy + i.fRect.zw * 0.5;
+  let nrm = clamp(paneC / max(u.viewport.xy, vec2f(1.0)), vec2f(0.0), vec2f(1.0));
+  o.fBlur.w -= u.viewport.z * ((nrm.y - 0.5) * 0.45 + (nrm.x - 0.5) * 0.22);
   // Adaptive tint: the mean lightness under the pane, once per vertex instead of once per pixel.
   o.fLcol.w = 0.0;
   if (o.fXtra.y > 0.0) {
@@ -965,13 +987,15 @@ fn shade(v: VOut, q: vec2f, tc: vec3f) -> vec4f {
     let m = 1.0 - s;
     var mk1 = 1.0;
     if (k > 1.001) { mk1 = pow(m, k - 1.0); }
-    slope = min(mk1 * pow(max(1.0 - mk1 * m, 1e-4), 1.0 / k - 1.0), 10.0);
+    slope = min(mk1 * pow(max(1.0 - mk1 * m, 1e-4), 1.0 / k - 1.0), 4.0);
+    // The optical edge ends before the geometric one (see the GLSL shader).
+    slope *= 1.0 - smoothstep(0.88, 1.0, s);
 ${D(`    if (v.fDm.z > 0.001) {
       // Softened rim: the slope averaged over a stretch of the edge normal.
       let d = v.fDm.z * t * 0.5;
       let m1 = 1.0 - clamp(-sdBox(p + g * d, hs, rp) / t, 0.0, 1.0);
       let m2 = 1.0 - clamp(-sdBox(p - g * d, hs, rp) / t, 0.0, 1.0);
-      slope = (1.0 - v.fDm.z * 0.5) * slope + v.fDm.z * 0.25 * (min(mk1 * pow(max(1.0 - mk1 * m1, 1e-4), 1.0 / k - 1.0), 10.0) + min(mk1 * pow(max(1.0 - mk1 * m2, 1e-4), 1.0 / k - 1.0), 10.0));
+      slope = (1.0 - v.fDm.z * 0.5) * slope + v.fDm.z * 0.25 * (min(mk1 * pow(max(1.0 - mk1 * m1, 1e-4), 1.0 / k - 1.0), 4.0) + min(mk1 * pow(max(1.0 - mk1 * m2, 1e-4), 1.0 / k - 1.0), 4.0));
     }`)}
   }
   var nb = g * slope;
@@ -1007,7 +1031,7 @@ ${D(`  if (v.fPx.x > 0.5) { base = ctr + (floor((base - ctr) / v.fPx.x + 0.5) * 
   let lod = clamp(log2(max(blurCss * texPerCss, 1.0)), 0.0, u.texInfo.z);
   let I = vec3f(0.0, 0.0, -1.0);
   let Tg = refract(I, n, 1.0 / ior);
-  var offG = Tg.xy / max(-Tg.z, 0.2) * depth;
+  var offG = Tg.xy / max(-Tg.z, 0.22) * depth;
 ${D(`  if (v.fGr.x > 0.001) {
     let np = p / v.fGr.y;
     offG = offG + (vec2f(vnoise(np), vnoise(np + vec2f(37.2, 11.9))) - vec2f(0.5)) * (v.fGr.x * v.fGr.y);
@@ -1021,8 +1045,8 @@ ${D(`  var ab = vec2f(0.0);
 `)}  if ((spread > 0.0005 && bendy > 0.0) ${D('|| v.fDm.x > 0.01')}) {
     let Tr = refract(I, n, 1.0 / max(ior - spread, 1.0001));
     let Tb = refract(I, n, 1.0 / (ior + spread));
-    let offR = Tr.xy / max(-Tr.z, 0.2) * depth ${D('+ ab')};
-    let offB = Tb.xy / max(-Tb.z, 0.2) * depth ${D('- ab')};
+    let offR = Tr.xy / max(-Tr.z, 0.22) * depth ${D('+ ab')};
+    let offB = Tb.xy / max(-Tb.z, 0.22) * depth ${D('- ab')};
     col = vec3f(tap(toUV(base + offR * cpp), lod).r, tG.g, tap(toUV(base + offB * cpp), lod).b);
   }
   gAlpha = tG.a;
@@ -1037,9 +1061,15 @@ ${D(`  var ab = vec2f(0.0);
   }
   col = (col - 0.5) * v.fColor.z + 0.5;
   col = clamp(col * v.fColor.y, vec3f(0.0), vec3f(1.0));
+  // x^1.5 instead of pow(x, 1.55), see the GLSL shader.
+  let tintX = max(1.0 - s, 0.0);
+  let bevelFactor = tintX * sqrt(tintX);
+  let tintA = v.fTint.a * mix(0.55, 0.04, bevelFactor);
   let chroma = col - vec3f(dot(col, W709));
-  col = clamp(mix(col, tc, v.fTint.a) + chroma * (v.fTint.a * v.fXtra.x), vec3f(0.0), vec3f(1.0));
-  col = col * (1.0 - v.fMisc.x * (1.0 - sb));
+  col = clamp(mix(col, tc, tintA) + chroma * (tintA * v.fXtra.x), vec3f(0.0), vec3f(1.0));
+  // Narrow dark lip just inside the edge, for tactile thickness (see the GLSL shader).
+  let lip = smoothstep(1.5, 4.5, e * cpp.x) * (1.0 - smoothstep(4.5, 10.0, e * cpp.x));
+  col = col * (1.0 - v.fMisc.x * (0.35 * (1.0 - sb) + 0.65 * lip));
 ${D(`  if (v.fPx.z > 0.001) { col = col * (1.0 - v.fPx.z * smoothstep(0.25, 1.0, dot(p / hs, p / hs))); }
 `)}${D(`  if (v.fPx.y > 0.001 && slope > 0.0) {
     // Iridescence: the rim is tinted by a rainbow that turns with the direction of the slope.
@@ -1116,7 +1146,7 @@ ${D(`  if (v.fPx.z > 0.001) { col = col * (1.0 - v.fPx.z * smoothstep(0.25, 1.0,
   let ld = vec2f(cos(v.fBlur.w), -sin(v.fBlur.w));
   let facing = dot(gE, ld);
   let rimL = rim * ((1.0 - v.fXtra.w) + v.fXtra.w * max(max(facing, 0.0), max(-facing, 0.0) * v.fMisc.y * 1.25));
-  let rimC = v.fLcol.rgb * mix(vec3f(1.0), col / max(max(col.r, max(col.g, col.b)), 0.08), 0.5);
+  let rimC = v.fLcol.rgb * mix(vec3f(1.0), col / max(max(col.r, max(col.g, col.b)), 0.08), 0.22);
   let gq = 1.0 - clamp((ui - inset) * cpp.x / 4.0, 0.0, 1.0);
   let glow = (1.0 - pixCdf(inset - ui, hw)) * inv;
   col = col + (v.fLcol.rgb - col) * clamp(v.fMisc.w * 0.32 * gq * gq * glow, 0.0, 1.0);
@@ -1247,6 +1277,7 @@ ${D(`  // Bevel relief: see the GLSL version.
           tex: gl.getUniformLocation(prog, 'uTex'),
           backdrop: gl.getUniformLocation(prog, 'uBackdrop'),
           texInfo: gl.getUniformLocation(prog, 'uTexInfo'),
+          viewport: gl.getUniformLocation(prog, 'uViewport'),
         },
       };
       return this.pane[kind];
@@ -1352,6 +1383,7 @@ ${D(`  // Bevel relief: see the GLSL version.
       gl.uniform2f(uP.atlas, aw, ah);
       gl.uniform4f(uP.backdrop, u.bx, u.by, u.bw, u.bh);
       gl.uniform4f(uP.texInfo, this.texW, this.texH, this.levels - 1, 0);
+      gl.uniform4f(uP.viewport, u.vw, u.vh, CONFIG.lightFollow, 0);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);   // one draw call for all panes
       gl.bindVertexArray(null);
       this.drawCalls += 1;
@@ -1430,8 +1462,8 @@ ${D(`  // Bevel relief: see the GLSL version.
       });
       this.quad = device.createBuffer({ size: 32, usage: U.VERTEX | U.COPY_DST });
       device.queue.writeBuffer(this.quad, 0, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
-      this.ubo = device.createBuffer({ size: 48, usage: U.UNIFORM | U.COPY_DST });
-      this.uData = new Float32Array(12);
+      this.ubo = device.createBuffer({ size: 64, usage: U.UNIFORM | U.COPY_DST });
+      this.uData = new Float32Array(16);
       this.inst = null; this.instSize = 0;
       this.tex = null; this.texW = 0; this.texH = 0; this.levels = 1;
       this.placeholder();
@@ -1546,6 +1578,7 @@ ${D(`  // Bevel relief: see the GLSL version.
       D[0] = aw; D[1] = ah; D[2] = 0; D[3] = 0;
       D[4] = u.bx; D[5] = u.by; D[6] = u.bw; D[7] = u.bh;
       D[8] = this.texW; D[9] = this.texH; D[10] = this.levels - 1; D[11] = 0;
+      D[12] = u.vw; D[13] = u.vh; D[14] = CONFIG.lightFollow; D[15] = 0;
       device.queue.writeBuffer(this.ubo, 0, D);
       const enc = device.createCommandEncoder();
       const pass = enc.beginRenderPass({
@@ -1726,6 +1759,7 @@ ${D(`  // Bevel relief: see the GLSL version.
           (e) => {
             if (settled) return;
             settled = true; clearTimeout(timer);
+            if (CONFIG.debug) console.warn('[RefractGL] WebGPU init failed:', e && e.message ? e.message : e);
             next(k + 1, e);
           }
         );
@@ -2031,7 +2065,7 @@ ${D(`  // Bevel relief: see the GLSL version.
       const D = this.data;
       let count = 0;
       for (const inst of placed) inst._write(D, count++ * FLOATS);
-      be.render(D, count, this.atlasW, this.atlasH, { bx: br.x, by: br.y, bw: br.w, bh: br.h }, placed.some((i) => i._distort));
+      be.render(D, count, this.atlasW, this.atlasH, { bx: br.x, by: br.y, bw: br.w, bh: br.h, vw, vh }, placed.some((i) => i._distort));
 
       // 5. Distribute: copy each pane 1:1 into its element's layer canvas.
       this._distribute(be, placed, usedW, usedH);

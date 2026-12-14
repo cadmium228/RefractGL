@@ -718,6 +718,11 @@ html.no-js .dock, html.no-js [data-js] { display: none; }
           <div class="ctl__top"><label class="ctl__label" for="renderScale">Render scale</label><output class="ctl__value" for="renderScale" id="renderScaleOut">100%</output></div>
           <input class="range" type="range" id="renderScale" min="0.5" max="1" step="0.05" value="1">
         </div>
+        <div class="ctl">
+          <div class="ctl__top"><label class="ctl__label" for="lightFollow">Key light follow</label><output class="ctl__value" for="lightFollow" id="lightFollowOut">85%</output></div>
+          <input class="range" type="range" id="lightFollow" min="0" max="1" step="0.05" value="0.85">
+          <p class="ctl__hint">The highlight turns with the element's position on screen. 0 pins it to the material's light angle.</p>
+        </div>
         <dl class="stats" aria-live="off">
           <dt>Frames per second</dt><dd id="statFps">…</dd>
           <dt>CPU per frame</dt><dd id="statCpu">…</dd>
@@ -1800,6 +1805,9 @@ html.no-js .dock, html.no-js [data-js] { display: none; }
   const scale = $('#renderScale'), scaleOut = $('#renderScaleOut');
   const syncScale = () => { setFill(scale); scaleOut.textContent = nf(0).format(scale.value * 100) + '%'; };
   scale.addEventListener('input', () => { LG.configure({ renderScale: +scale.value }); syncScale(); });
+  const follow = $('#lightFollow'), followOut = $('#lightFollowOut');
+  const syncFollow = () => { setFill(follow); followOut.textContent = nf(0).format(follow.value * 100) + '%'; };
+  follow.addEventListener('input', () => { LG.configure({ lightFollow: +follow.value }); syncFollow(); });
   function syncRenderControls() {
     const cfg = LG.getConfig();
     const b = document.querySelector('input[name="backend"][value="' + (cfg.backend === 'auto' ? 'webgpu' : cfg.backend) + '"]');
@@ -1808,8 +1816,11 @@ html.no-js .dock, html.no-js [data-js] { display: none; }
     if (c) c.checked = true;
     scale.value = clamp(cfg.renderScale, +scale.min, +scale.max);
     syncScale();
+    follow.value = clamp(cfg.lightFollow, +follow.min, +follow.max);
+    syncFollow();
     // The slider stops at its ends (an imported file may go past them): the figure shows the real value.
     scaleOut.textContent = nf(0).format(cfg.renderScale * 100) + '%';
+    followOut.textContent = nf(0).format(cfg.lightFollow * 100) + '%';
   }
   syncRenderControls();
 
