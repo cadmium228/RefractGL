@@ -596,8 +596,8 @@ html.no-js .dock, html.no-js [data-js] { display: none; }
     <div class="chips" data-js>
       <p class="chips__label" id="lensMatLabel">Lens material</p>
       <div class="chips__row" role="radiogroup" aria-labelledby="lensMatLabel">
-        <label class="chip"><input type="radio" name="lensMat" value="lens" checked><span>Magnifier</span></label>
-        <label class="chip"><input type="radio" name="lensMat" value="ios"><span>iOS</span></label>
+        <label class="chip"><input type="radio" name="lensMat" value="ios" checked><span>iOS</span></label>
+        <label class="chip"><input type="radio" name="lensMat" value="lens"><span>Magnifier</span></label>
         <label class="chip"><input type="radio" name="lensMat" value="iosClear"><span>Clear</span></label>
         <label class="chip"><input type="radio" name="lensMat" value="frosted"><span>Frosted</span></label>
         <label class="chip"><input type="radio" name="lensMat" value="ice"><span>Ice</span></label>
@@ -751,7 +751,7 @@ html.no-js .dock, html.no-js [data-js] { display: none; }
   </div>
 </aside>
 
-<script src="refractgl.js"></script>
+<script src="refractgl.js?v=1.3.0"></script>
 <script>
 (function () {
   'use strict';
@@ -783,11 +783,11 @@ html.no-js .dock, html.no-js [data-js] { display: none; }
     dock: { preset: 'ios', thickness: 14 },
     overlay: { preset: 'iosTinted', thickness: 10 },
     tabbar: { preset: 'iosTinted', thickness: 14 },
-    tabLens: { preset: 'ios', thickness: 10 },
-    lens: { preset: 'lens', thickness: 40 },
+    tabLens: { preset: 'ios', thickness: 14 },
+    lens: { preset: 'ios', thickness: 30 },
   };
-  // Lens materials from the chips: the magnifier and crystal want a deep bevel, glass a narrow lens edge.
-  const LENS_THICKNESS = { lens: 40, crystal: 40 };
+  // Lens materials from the chips: the magnifier and crystal want the deepest bevel, the iOS lens 30 px.
+  const LENS_THICKNESS = { lens: 40, crystal: 40, ios: 30, iosClear: 28 };
   const TARGETS = {
     header: ['#brand', '#headerNav'], hero: ['#heroCard'],
     command: ['#command'], dock: ['#dock'], overlay: ['#credit', '#tooltip'],
@@ -809,7 +809,7 @@ html.no-js .dock, html.no-js [data-js] { display: none; }
     const f = flags.get(el);
     if (!f || !f.size) return null;
     const m = {};
-    // Stronger refraction keeps its sign: iOS presets pull the outside in (negative values).
+    // Stronger refraction keeps its sign: some materials use a positive lens, others a negative one.
     const bend = (d) => s.refraction + (s.refraction < 0 ? -d : d);
     if (f.has('grab')) Object.assign(m, { zoom: s.zoom + 0.2, refraction: bend(0.3), specular: s.specular + 0.4 });
     if (f.has('moving')) Object.assign(m, { zoom: Math.max(s.zoom, 1.25), blur: 0, edgeBlur: 0, tint: 'rgba(255,255,255,0.04)', brightness: s.brightness + 0.15, refraction: bend(0.4), specular: s.specular + 0.4 });
@@ -2049,7 +2049,7 @@ html.no-js .dock, html.no-js [data-js] { display: none; }
 
   // Lens: drag with mouse, pen or finger; arrows move it from the keyboard. Position is kept as a fraction.
   const lens = $('#lens');
-  const lensPos = { fx: 0.6, fy: 0.42 };
+  const lensPos = { fx: 0.62, fy: 0.30 };
   let grab = null;
   const lensFree = () => [Math.max(1, stage.clientWidth - lens.offsetWidth), Math.max(1, stage.clientHeight - lens.offsetHeight)];
   function placeLens() {
